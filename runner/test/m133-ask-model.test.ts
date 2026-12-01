@@ -20,7 +20,7 @@ const ROUTES = ["/", "/about", "/pricing", "/contact"];
 
 describe("M133: reading the model's promises", () => {
   test("only well formed promises the ask, the change or a real page names", () => {
-    const ask = "add an about us page with our story and a Get Started button in the header";
+    const ask = "add an about us page that says our story and a Get Started button in the header";
     const raw = JSON.stringify([
       { kind: "opens", path: "/about", say: "an about page opens at /about" },
       { kind: "shows", path: "/about", text: "our story", say: "“our story” shows on /about" },
@@ -31,6 +31,27 @@ describe("M133: reading the model's promises", () => {
     ]);
     const got = parseModelPromises(raw, ask, [], ROUTES);
     expect(got.map((p) => p.say)).toEqual(["an about page opens at /about", "“our story” shows on /about", "the Get Started button works"]);
+  });
+  test("exact words only when the person said them as words (found by the paid run, 2 Dec): never a description", () => {
+    const say = (text: string) => JSON.stringify([{ kind: "shows", path: "/", text, say: "x" }]);
+    const ok = (ask: string, text: string) => parseModelPromises(say(text), ask, [], ROUTES).length === 1;
+    expect(ok("change the headline to Grow your plants with us", "Grow your plants with us")).toBe(true);
+    expect(ok("add a box that says Join our newsletter", "Join our newsletter")).toBe(true);
+    expect(ok('add a line "Free shipping"', "Free shipping")).toBe(true);
+    expect(ok("the button should say Log in", "Log in")).toBe(true);
+    expect(ok("make the dashboard show a welcome message with the user's name", "welcome message with the user's name")).toBe(false);
+    expect(ok("add a dark mode toggle in settings", "dark mode toggle")).toBe(false);
+    expect(ok("add testimonials from customers", "testimonials")).toBe(false);
+  });
+  test("a link only when the ask asks for one; a button only by its own words (the paid run, 2 Dec)", () => {
+    const one = (ask: string, p: object) => parseModelPromises(JSON.stringify([p]), ask, [], ROUTES).length === 1;
+    const link = { kind: "links", path: "/", label: "about", to: "/about", say: "x" };
+    expect(one("add an about us page", link)).toBe(false);
+    expect(one("add an about page and link it in the menu", link)).toBe(true);
+    const press = (label: string) => ({ kind: "presses", path: "/pricing", label, say: "x" });
+    expect(one("add a Back to top button on the pricing page", press("Back to top"))).toBe(true);
+    expect(one('add a button that says "Buy now" on pricing', press("Buy now"))).toBe(true);
+    expect(one("add a dark mode toggle in settings", press("dark mode toggle"))).toBe(false);
   });
   test("an answer that is not JSON, or JSON in a code fence, or too many: handled", () => {
     expect(parseModelPromises("sorry, I can't", "x", [], ROUTES)).toEqual([]);
@@ -54,7 +75,7 @@ describe("M133: asking the model, and when not to", () => {
   const reply = JSON.stringify([{ kind: "opens", path: "/about", say: "an about page opens at /about" }, { kind: "shows", path: "/about", text: "our story", say: "“our story” shows on /about" }]);
   test("the rules' promises come first, the model's are added, at most five, each booked", async () => {
     const l = lane(reply), booked: number[] = [];
-    const got = await askPromises({ ask: 'add an about us page with our story, and a "Join" button', changed: ["src/pages/About.tsx"], routes: ROUTES, lane: l, book: (u) => booked.push(u), signal: new AbortController().signal });
+    const got = await askPromises({ ask: 'add an about us page that says our story, and a "Join" button', changed: ["src/pages/About.tsx"], routes: ROUTES, lane: l, book: (u) => booked.push(u), signal: new AbortController().signal });
     expect(got.map((p) => p.kind)).toEqual(["opens", "shows", "presses"]);
     expect(booked).toEqual([0.003]);
     // Only what the model needs: the ask, the page addresses and the changed file names. Never file contents.
@@ -63,13 +84,13 @@ describe("M133: asking the model, and when not to", () => {
   });
   test("no lane, model off (checks only), off the record or no room: the rules alone, nothing sent", async () => {
     const l = lane(reply);
-    const base = { ask: "add an about us page with our story", changed: [], routes: ROUTES, book: () => {}, signal: new AbortController().signal };
+    const base = { ask: "add an about us page that says our story", changed: [], routes: ROUTES, book: () => {}, signal: new AbortController().signal };
     const rules = promisesFrom(base.ask, base.changed);
     for (const o of [{ lane: undefined }, { lane: l, off: true }]) expect(await askPromises({ ...base, ...o })).toEqual(rules);
     expect(l.asked).toEqual([]);
   });
   test("a slow or failing model is not waited for: the rules alone", async () => {
-    const base = { ask: "add an about us page with our story", changed: [], routes: ROUTES, book: () => {}, signal: new AbortController().signal };
+    const base = { ask: "add an about us page that says our story", changed: [], routes: ROUTES, book: () => {}, signal: new AbortController().signal };
     expect(await askPromises({ ...base, lane: lane(reply, { fail: true }) })).toEqual(promisesFrom(base.ask, []));
     const t0 = Date.now();
     expect(await askPromises({ ...base, lane: lane(reply, { delayMs: 10_000 }), timeoutMs: 200 })).toEqual(promisesFrom(base.ask, []));
@@ -91,6 +112,7 @@ describe("M133: cleaner checks in the browser", () => {
   test("a link must lead to its page; a press may say what must show after it", () => {
     expect(stepFor({ kind: "links", path: "/", label: "Pricing", to: "/pricing", say: "x" }).options).toMatchObject({ press: "Pricing", expectPath: "/pricing" });
     expect(stepFor({ kind: "presses", path: "/", label: "Show more", after: "Plan B", say: "x" }).options).toMatchObject({ press: "Show more", expectAfterPress: "Plan B" });
+    expect(stepFor({ kind: "presses", path: "/", label: "Get Started", to: "/signup", say: "x" }).options).toMatchObject({ press: "Get Started", expectPath: "/signup" });
   });
   test("an app that shows the same page for any address: opening a page proves nothing, so could not check", async () => {
     const same = async (u: string): Promise<BrowserResult> => ({ ...ok(u), fingerprint: "the-app-shell" });

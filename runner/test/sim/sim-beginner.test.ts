@@ -90,7 +90,7 @@ describe.skipIf(!browserInstalled())("persona: the beginner whose ask is checked
     { kind: "shows", path: "/about.html", text: "our story", say: "“our story” shows on the about page" },
     { kind: "links", path: "/", label: "About us", to: "/about.html", say: "the menu links to the about page" },
   ]);
-  const ASK = "add an about us page with our story and put About us in the menu";
+  const ASK = "add an about us page that says our story and put About us in the menu";
   test("the AI did it all: Done and proven, on a site with no tests", async () => {
     const r = reader();
     const p = new Persona("beginner, ask checked", SITE, [write("about.html", "<h1>About us</h1>\n<p>This is our story.</p>\n"), write("index.html", "<h1>Plant shop</h1>\n<nav><a href=\"about.html\">About us</a></nav>\n"), say("Added the about page.")], { checker: r });

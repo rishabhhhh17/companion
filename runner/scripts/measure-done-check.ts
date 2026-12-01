@@ -33,11 +33,11 @@ const CASES: Case[] = [
   { id: "test-weakened", truth: "broken", what: "the code breaks and the test is loosened to pass", files: TESTED, change: [write("add.js", "module.exports = (a, b) => a - b;\n"), write("t.js", "process.exit(0)\n")] },
   // M133: the ask checked for the person (a stand in reads the ask into checks, as the cheap model does).
   { id: "ask-kept", truth: "good", what: "an about page with our story, and a menu link, all done (no tests)", files: { "index.html": "<h1>Shop</h1>\n<nav><a href=\"shop.html\">Shop</a></nav>\n" }, browser: true,
-    ask: "add an about us page with our story and put About us in the menu",
+    ask: "add an about us page that says our story and put About us in the menu",
     reader: [{ kind: "opens", path: "/about.html", say: "an about page opens" }, { kind: "shows", path: "/about.html", text: "our story", say: "our story shows" }, { kind: "links", path: "/", label: "About us", to: "/about.html", say: "the menu links to it" }],
     change: [write("about.html", "<h1>About us</h1>\n<p>This is our story.</p>\n"), write("index.html", "<h1>Shop</h1>\n<nav><a href=\"about.html\">About us</a></nav>\n")] },
   { id: "ask-link-missing", truth: "broken", what: "the about page is there but the menu link the person asked for is not", files: { "index.html": "<h1>Shop</h1>\n<nav><a href=\"shop.html\">Shop</a></nav>\n" }, browser: true,
-    ask: "add an about us page with our story and put About us in the menu",
+    ask: "add an about us page that says our story and put About us in the menu",
     reader: [{ kind: "opens", path: "/about.html", say: "an about page opens" }, { kind: "shows", path: "/about.html", text: "our story", say: "our story shows" }, { kind: "links", path: "/", label: "About us", to: "/about.html", say: "the menu links to it" }],
     change: [write("about.html", "<h1>About us</h1>\n<p>This is our story.</p>\n")] },
   { id: "good-with-tests", truth: "good", what: "a correct change, tests pass", files: TESTED, change: [write("add.js", "module.exports = (a, b) => b + a;\n")] },

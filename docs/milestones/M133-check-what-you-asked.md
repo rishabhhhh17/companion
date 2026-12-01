@@ -34,6 +34,14 @@ hints leaked into every promise step, and each step pressed up to 8 other button
 - Done check measure: 7 of 7 planted broken changes caught (including the missing link), 0 false proven, 0 false alarms
   (3 good changes: 2 proven, 1 honestly "Works in the browser").
 
-## Not yet
-How many real beginner asks the real model turns into checks: a paid run on 20 typical asks (up to $1 of the approved
-budget) once the new test key is in the Keychain.
+## Measured with the real model (2 Dec 2026, `runner/scripts/measure-asks.ts --spend`, results in
+`docs/metrics/runs/2026-12-02-asks.json`)
+20 typical beginner asks on a made up project: the rules alone could check 9 of 20; with the cheap model 17 of 20 (the 3
+left, "make the hero more modern", "work better on phones", "speed up the page load", cannot be checked by looking).
+Three paid passes, about $0.016 each. Reading every check the model made showed false alarms waiting to happen, so the
+gate got stricter between passes:
+- words the page must show only when the person said them as words (in quotes, after says, called or to), never a
+  description ("a welcome message with the user's name", "a dark mode toggle");
+- a link only when the ask asks for a link, menu, nav, header, footer or sidebar;
+- a button only by the words it carries (said as words, or right before "button"), and when the ask says where it goes,
+  the press must lead there.

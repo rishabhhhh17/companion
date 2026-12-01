@@ -54,7 +54,7 @@ export function validPromise(p: AskPromise, ask: string, changed: readonly strin
   if (p.after !== undefined && !saidInAsk(p.after)) return false;
   if (p.kind === "opens") return true;
   if (p.kind === "shows") return saidInAsk(p.text);
-  if (p.kind === "presses") return saidInAsk(p.label);
+  if (p.kind === "presses") return saidInAsk(p.label) && (p.to === undefined || pathOk(p.to));   // M133: where it should lead, when said
   if (p.kind === "links") return saidInAsk(p.label) && pathOk(p.to);
   return false;
 }
@@ -112,7 +112,7 @@ export function stepFor(p: AskPromise): PromiseStep {
   // press finds a button or link by its words (pressByLabel) and keeps its own guard against risky buttons; click would
   // take the words as a page selector. M133: a link must lead to its page; a press may say what must show after it.
   if (p.kind === "links") return { path: p.path, options: { shot: true, press: p.label ?? "", ...(p.to ? { expectPath: p.to } : {}) } };
-  if (p.kind === "presses") return { path: p.path, options: { shot: true, press: p.label ?? "", ...(p.after ? { expectAfterPress: p.after } : {}) } };
+  if (p.kind === "presses") return { path: p.path, options: { shot: true, press: p.label ?? "", ...(p.after ? { expectAfterPress: p.after } : {}), ...(p.to ? { expectPath: p.to } : {}) } };
   return { path: p.path, options: { shot: true, fingerprint: true } };
 }
 
@@ -137,9 +137,29 @@ export function parseModelPromises(raw: string, ask: string, changed: readonly s
     if (!kind || !KINDS.includes(kind)) continue;
     const p: AskPromise = { kind, path: str("path") ?? "", say: clip(str("say") ?? "", 140) };
     for (const k of ["text", "label", "to", "after"] as const) { const v = str(k); if (v) p[k] = v; }
+    // Words the page must show only when the person said them as words, never a description of a feature (a paid run of 20
+    // asks, 2 Dec 2026: "welcome message with the user's name", "dark mode toggle" would be false alarms).
+    if ((p.kind === "shows" && !toldAsWords(p.text ?? "", ask)) || (p.after !== undefined && !toldAsWords(p.after, ask))) continue;
+    // A link only when the person asked for one; a button only by the words it carries (said as words, or just before
+    // "button"), never a description ("a dark mode toggle").
+    if (p.kind === "links" && !/\b(?:link|links|linked|menu|nav|navbar|navigation|header|footer|sidebar)\b/i.test(ask)) continue;
+    if (p.kind === "presses" && !toldAsWords(p.label ?? "", ask) && !new RegExp(`${(p.label ?? "").replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}\\s+button\\b`, "i").test(ask)) continue;
     if (validPromise(p, ask, changed, routes) && !out.some((q) => same(p, q))) out.push(p);
   }
   return out.slice(0, MAX_PROMISES);
+}
+
+/** M133: whether the ask gives these exact words as words to show: in quotes, or right after says, say, called, named,
+ *  titled, reads, headline, heading, text, words, to or shows. */
+export function toldAsWords(words: string, ask: string): boolean {
+  const w = lower(words.trim()), a = lower(String(ask ?? ""));
+  if (!w) return false;
+  for (let i = a.indexOf(w); i >= 0; i = a.indexOf(w, i + 1)) {
+    const before = a.slice(Math.max(0, i - 30), i), after = a.slice(i + w.length, i + w.length + 2);
+    if (/["“'‘]\s*$/.test(before) && /^\s*["”'’]/.test(after)) return true;
+    if (/\b(?:says?|saying|called|named|titled|reads?|headline|heading|text|words?|to|shows?)\s*[:,]?\s*$/.test(before)) return true;
+  }
+  return false;
 }
 
 const ASK_SYSTEM = [
@@ -149,7 +169,7 @@ const ASK_SYSTEM = [
   '{"kind":"shows","path":"/x","text":"words","say":"..."}: these exact words show on the page.',
   '{"kind":"presses","path":"/x","label":"button words","after":"words that show after","say":"..."}: a button or link with these words works (after is optional).',
   '{"kind":"links","path":"/","label":"link words","to":"/x","say":"..."}: a link with these words leads to the page at to.',
-  "Rules: use only paths from the list of the project's pages, or written in the ask. Every text, label and after must be words the person wrote in the ask, copied exactly. Never invent content. say is one short plain sentence. If nothing in the ask can be checked by looking, answer [].",
+  "Rules: use only paths from the list of the project's pages, or written in the ask. Every text, label and after must be words the person wrote in the ask, copied exactly. Use shows only for words the person said must appear (in quotes, or after says, called or to), never for a description of a feature. Never invent content. say is one short plain sentence. If nothing in the ask can be checked by looking, answer [].",
 ].join("\n");
 
 /** The ask's promises: the rules' first, then the model's (M133), at most five, pages first. The model gets the ask, the

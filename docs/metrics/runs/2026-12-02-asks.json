@@ -1,0 +1,318 @@
+{
+  "measured": "2026-12-01T23:16:10.690Z",
+  "model": "claude-haiku-4-5-20251001",
+  "asks": 20,
+  "checkableByRules": 9,
+  "checkableWithModel": 17,
+  "costUsd": 0.0153,
+  "rows": [
+    {
+      "ask": "add an about us page with our story",
+      "rules": [],
+      "all": [
+        {
+          "kind": "opens",
+          "path": "/about",
+          "say": "The about us page loads."
+        }
+      ]
+    },
+    {
+      "ask": "make a pricing page with three plans: Starter, Pro and Team",
+      "rules": [
+        {
+          "kind": "opens",
+          "path": "/pricing",
+          "say": "a pricing page opens at /pricing"
+        }
+      ],
+      "all": [
+        {
+          "kind": "opens",
+          "path": "/pricing",
+          "say": "a pricing page opens at /pricing"
+        }
+      ]
+    },
+    {
+      "ask": "add a Get Started button to the header that goes to the signup page",
+      "rules": [],
+      "all": [
+        {
+          "kind": "opens",
+          "path": "/",
+          "say": "The header is visible on the home page."
+        },
+        {
+          "kind": "presses",
+          "path": "/",
+          "say": "The Get Started button in the header navigates to the signup page.",
+          "label": "Get Started",
+          "to": "/signup"
+        }
+      ]
+    },
+    {
+      "ask": "add a contact form so people can email me",
+      "rules": [],
+      "all": [
+        {
+          "kind": "opens",
+          "path": "/contact",
+          "say": "The contact page loads."
+        }
+      ]
+    },
+    {
+      "ask": "put a FAQ section on the faq page with at least five questions",
+      "rules": [
+        {
+          "kind": "opens",
+          "path": "/faq",
+          "say": "a faq page opens at /faq"
+        }
+      ],
+      "all": [
+        {
+          "kind": "opens",
+          "path": "/faq",
+          "say": "a faq page opens at /faq"
+        }
+      ]
+    },
+    {
+      "ask": "change the headline on the home page to Grow your plants with us",
+      "rules": [
+        {
+          "kind": "opens",
+          "path": "/",
+          "say": "the home page opens"
+        }
+      ],
+      "all": [
+        {
+          "kind": "opens",
+          "path": "/",
+          "say": "the home page opens"
+        },
+        {
+          "kind": "shows",
+          "path": "/",
+          "say": "The headline shows the new text.",
+          "text": "Grow your plants with us"
+        }
+      ]
+    },
+    {
+      "ask": "add a link to the blog in the footer",
+      "rules": [],
+      "all": [
+        {
+          "kind": "links",
+          "path": "/",
+          "say": "Footer has a link to the blog.",
+          "label": "blog",
+          "to": "/blog"
+        }
+      ]
+    },
+    {
+      "ask": "make the dashboard show a welcome message with the user's name",
+      "rules": [],
+      "all": [
+        {
+          "kind": "opens",
+          "path": "/dashboard",
+          "say": "The dashboard page loads."
+        }
+      ]
+    },
+    {
+      "ask": "the checkout page should show the total with tax",
+      "rules": [
+        {
+          "kind": "opens",
+          "path": "/checkout",
+          "say": "a checkout page opens at /checkout"
+        }
+      ],
+      "all": [
+        {
+          "kind": "opens",
+          "path": "/checkout",
+          "say": "a checkout page opens at /checkout"
+        }
+      ]
+    },
+    {
+      "ask": "add a dark mode toggle in settings",
+      "rules": [],
+      "all": [
+        {
+          "kind": "opens",
+          "path": "/settings",
+          "say": "The settings page loads."
+        }
+      ]
+    },
+    {
+      "ask": "make the hero section look more modern",
+      "rules": [],
+      "all": []
+    },
+    {
+      "ask": "add a newsletter signup box at the bottom of the home page that says Join our newsletter",
+      "rules": [
+        {
+          "kind": "opens",
+          "path": "/",
+          "say": "the home page opens"
+        }
+      ],
+      "all": [
+        {
+          "kind": "opens",
+          "path": "/",
+          "say": "the home page opens"
+        },
+        {
+          "kind": "shows",
+          "path": "/",
+          "say": "The newsletter signup box appears on the home page.",
+          "text": "Join our newsletter"
+        }
+      ]
+    },
+    {
+      "ask": "fix the login page, the button says Sign In but it should say Log in",
+      "rules": [
+        {
+          "kind": "opens",
+          "path": "/login",
+          "say": "a login page opens at /login"
+        }
+      ],
+      "all": [
+        {
+          "kind": "opens",
+          "path": "/login",
+          "say": "a login page opens at /login"
+        },
+        {
+          "kind": "shows",
+          "path": "/login",
+          "say": "The button says Log in instead of Sign In.",
+          "text": "Log in"
+        }
+      ]
+    },
+    {
+      "ask": "add an empty cart message that says Your cart is empty",
+      "rules": [],
+      "all": [
+        {
+          "kind": "opens",
+          "path": "/cart",
+          "say": "The cart page loads."
+        },
+        {
+          "kind": "shows",
+          "path": "/cart",
+          "say": "The empty cart message appears.",
+          "text": "Your cart is empty"
+        }
+      ]
+    },
+    {
+      "ask": "create a blog page that lists posts",
+      "rules": [
+        {
+          "kind": "opens",
+          "path": "/blog",
+          "say": "a blog page opens at /blog"
+        }
+      ],
+      "all": [
+        {
+          "kind": "opens",
+          "path": "/blog",
+          "say": "a blog page opens at /blog"
+        }
+      ]
+    },
+    {
+      "ask": "add testimonials from customers on the home page",
+      "rules": [
+        {
+          "kind": "opens",
+          "path": "/",
+          "say": "the home page opens"
+        }
+      ],
+      "all": [
+        {
+          "kind": "opens",
+          "path": "/",
+          "say": "the home page opens"
+        }
+      ]
+    },
+    {
+      "ask": "make the site work better on phones",
+      "rules": [],
+      "all": []
+    },
+    {
+      "ask": "add a Back to top button at the bottom of the pricing page",
+      "rules": [
+        {
+          "kind": "opens",
+          "path": "/pricing",
+          "say": "a pricing page opens at /pricing"
+        }
+      ],
+      "all": [
+        {
+          "kind": "opens",
+          "path": "/pricing",
+          "say": "a pricing page opens at /pricing"
+        },
+        {
+          "kind": "presses",
+          "path": "/pricing",
+          "say": "The Back to top button scrolls the page to the top.",
+          "label": "Back to top"
+        }
+      ]
+    },
+    {
+      "ask": "speed up the page load",
+      "rules": [],
+      "all": []
+    },
+    {
+      "ask": "add a 404 page that says Page not found and links back home",
+      "rules": [],
+      "all": [
+        {
+          "kind": "opens",
+          "path": "/notfound",
+          "say": "The 404 page loads."
+        },
+        {
+          "kind": "shows",
+          "path": "/notfound",
+          "say": "The page displays the message.",
+          "text": "Page not found"
+        },
+        {
+          "kind": "links",
+          "path": "/notfound",
+          "say": "A link back home works.",
+          "label": "home",
+          "to": "/"
+        }
+      ]
+    }
+  ]
+}
