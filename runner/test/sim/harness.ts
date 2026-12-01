@@ -13,6 +13,7 @@ import { AgentRunner } from "../../src/agent.ts";
 import { ScriptedEngine, type Step } from "../../src/engine.ts";
 import { TaskLog } from "../../src/tasklog.ts";
 import type { Event } from "../../../protocol/index.ts";
+import type { FastLike } from "../../src/lanes.ts";
 
 // Loaded by path (as the bug bash does), so the runner's type check does not take in the page's files.
 const MODEL = "../../../app/src/model.ts", ISLAND = "../../../app/src/islandPanel.ts", APPROVALS = "../../../app/src/approvals.ts";
@@ -54,11 +55,11 @@ export class Persona {
   /** Everything this person read, in order: the transcript the persona panel reads. */
   readonly read: string[] = [];
   private n = 0;
-  constructor(readonly who: string, files: Record<string, string>, script: Step[] | Step[][], o: { settings?: Record<string, unknown> } = {}) {
+  constructor(readonly who: string, files: Record<string, string>, script: Step[] | Step[][], o: { settings?: Record<string, unknown>; checker?: FastLike } = {}) {
     this.project = tmp(who.replace(/\W+/g, "-").toLowerCase());
     writeAll(this.project, files);
     this.runner = new AgentRunner({ shadowRoot: tmp("shadow"), engine: new ScriptedEngine(script), log: new TaskLog(":memory:"),
-      emit: (e) => this.events.push(e), approvalTimeoutMs: 20_000, ...(o.settings ? { settings: o.settings as never } : {}) });
+      emit: (e) => this.events.push(e), approvalTimeoutMs: 20_000, ...(o.settings ? { settings: o.settings as never } : {}), ...(o.checker ? { checker: o.checker } : {}) });
   }
   id(): string { return `${this.who}-${++this.n}`; }
   file(rel: string): string { return readFileSync(join(this.project, rel), "utf8"); }
@@ -126,4 +127,10 @@ export function keepTranscript(p: Persona, name: string): void {
   if (!dir) return;
   mkdirSync(dir, { recursive: true });
   writeFileSync(join(dir, `${name}.txt`), `${p.who}\n\n${p.read.join("\n")}\n`);
+}
+
+/** M133: a stand in for the cheap model that reads the ask: answers with these promises (as JSON), and counts its calls. */
+export function askReader(promises: unknown[]): FastLike & { calls: number } {
+  const r = { calls: 0, async run() { r.calls++; return { text: JSON.stringify(promises), costUsd: 0.003 }; } };
+  return r;
 }

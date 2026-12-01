@@ -2201,8 +2201,8 @@ export const S = {
     result: { kept: "Kept", not_kept: "Not there", could_not_check: "Could not check" } as Record<"kept" | "not_kept" | "could_not_check", string>,
     // F33: the one optional line on the done card for another tool's ask. Squibby never reads it from the tool.
     field: "What did you ask your AI? (optional)",
-    placeholder: "Paste or type it here",
-    hint: "Squibby turns it into a few things to try in the browser.",
+    placeholder: "For example: add a pricing page with three plans, linked from the menu",
+    hint: "Squibby turns it into a few things to try in the browser. When they all work, your receipt can say proven.",
     watch: "Watch it try",
     watchLine: "Your app as the hidden browser saw it while trying this. Never your screen.",
     pictureOf: (what: string) => `The hidden browser trying: ${what}`,

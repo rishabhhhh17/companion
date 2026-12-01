@@ -74,10 +74,11 @@ describe("the validator", () => {
 
 describe("one browser step per promise", () => {
   test("opens, shows, presses, links", () => {
-    expect(stepFor({ kind: "opens", path: "/pricing", say: "" })).toEqual({ path: "/pricing", options: { shot: true } });
+    // M133: an opening page gives its fingerprint (single page app fallback), and a link must lead to its page.
+    expect(stepFor({ kind: "opens", path: "/pricing", say: "" })).toEqual({ path: "/pricing", options: { shot: true, fingerprint: true } });
     expect(stepFor({ kind: "shows", path: "/", text: "Hi", say: "" })).toEqual({ path: "/", options: { shot: true, expectText: ["Hi"] } });
     expect(stepFor({ kind: "presses", path: "/", label: "Go", say: "" })).toEqual({ path: "/", options: { shot: true, press: "Go" } });
-    expect(stepFor({ kind: "links", path: "/", label: "pricing", to: "/pricing", say: "" })).toEqual({ path: "/", options: { shot: true, press: "pricing" } });
+    expect(stepFor({ kind: "links", path: "/", label: "pricing", to: "/pricing", say: "" })).toEqual({ path: "/", options: { shot: true, press: "pricing", expectPath: "/pricing" } });
   });
 });
 

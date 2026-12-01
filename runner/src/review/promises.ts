@@ -4,15 +4,19 @@
 // was broken; could not check never counts as kept and never hides a failure (rule 14: done means proven).
 // Where the ask comes from (F33): Squibby's own runs use their request; for other tools the person types or pastes it on
 // the done card (cleanAsk). The done hook still never reads another tool's input.
-// Plain rules, no model. A later model phrasing must pass validPromise too: nothing the ask and the change do not name.
+// Plain rules first. M133: a model (the cheap lane) may add promises the rules cannot read ("an about us page", a button
+// named without quotes); every one must pass validPromise too: nothing the ask, the change or the project's real pages do
+// not name. The model is never asked when it is off (checks only), off the record, out of room, slow or failing.
 import type { BrowserOptions, BrowserResult } from "../proof/browser.ts";
+import type { FastLike } from "../lanes.ts";
 import { clip, redact } from "../redact.ts";
 
 export type PromiseKind = "opens" | "shows" | "presses" | "links";
-export type AskPromise = { kind: PromiseKind; say: string; path: string; text?: string; label?: string; to?: string };
+/** after (M133): words that must show once the button is pressed. */
+export type AskPromise = { kind: PromiseKind; say: string; path: string; text?: string; label?: string; to?: string; after?: string };
 export type PromiseResult = "kept" | "not_kept" | "could_not_check";
 export type PromiseOutcome = { promise: AskPromise; result: PromiseResult; why: string; shot?: string };
-export type PromiseStep = { path: string; options: Pick<BrowserOptions, "shot" | "expectText" | "press"> };
+export type PromiseStep = { path: string; options: Pick<BrowserOptions, "shot" | "expectText" | "press" | "expectAfterPress" | "expectPath" | "fingerprint"> };
 
 export const MAX_PROMISES = 5;
 export const MAX_ASK = 600;
@@ -38,15 +42,16 @@ const tidyPath = (p: string) => { const t = p.replace(/[.,;:!?]+$/, "").replace(
 const lower = (s: string) => s.toLowerCase();
 
 /** Whether a promise only names what the ask or the change contains. Used on the rules' promises and on any model's. */
-export function validPromise(p: AskPromise, ask: string, changed: readonly string[]): boolean {
+export function validPromise(p: AskPromise, ask: string, changed: readonly string[], routes: readonly string[] = []): boolean {
   const a = lower(String(ask ?? "")), files = changed.map(lower);
   const pathOk = (path: string | undefined) => {
-    if (typeof path !== "string" || path.length > 80 || !/^\/[a-z0-9_\-/]*$/i.test(path) || path.includes("//") || path.includes("..")) return false;
-    if (path === "/") return true;
+    if (typeof path !== "string" || path.length > 80 || !/^\/[a-z0-9_\-/.]*$/i.test(path) || path.includes("//") || path.includes("..")) return false;   // M133: a dot for a plain site's about.html
+    if (path === "/" || routes.includes(path)) return true;   // M133: a page the project really has
     return path.split("/").filter(Boolean).every((seg) => a.includes(lower(seg)) || files.some((f) => f.includes(lower(seg))));
   };
   const saidInAsk = (w: string | undefined) => typeof w === "string" && w.length > 0 && w.length <= 60 && a.includes(lower(w));
-  if (!pathOk(p.path) || typeof p.say !== "string" || p.say.length > 140) return false;
+  if (!pathOk(p.path) || typeof p.say !== "string" || !p.say.trim() || p.say.length > 140) return false;
+  if (p.after !== undefined && !saidInAsk(p.after)) return false;
   if (p.kind === "opens") return true;
   if (p.kind === "shows") return saidInAsk(p.text);
   if (p.kind === "presses") return saidInAsk(p.label);
@@ -105,9 +110,68 @@ export function promisesFrom(ask: string, changed: readonly string[]): AskPromis
 export function stepFor(p: AskPromise): PromiseStep {
   if (p.kind === "shows") return { path: p.path, options: { shot: true, expectText: [p.text ?? ""] } };
   // press finds a button or link by its words (pressByLabel) and keeps its own guard against risky buttons; click would
-  // take the words as a page selector.
-  if (p.kind === "presses" || p.kind === "links") return { path: p.path, options: { shot: true, press: p.label ?? "" } };
-  return { path: p.path, options: { shot: true } };
+  // take the words as a page selector. M133: a link must lead to its page; a press may say what must show after it.
+  if (p.kind === "links") return { path: p.path, options: { shot: true, press: p.label ?? "", ...(p.to ? { expectPath: p.to } : {}) } };
+  if (p.kind === "presses") return { path: p.path, options: { shot: true, press: p.label ?? "", ...(p.after ? { expectAfterPress: p.after } : {}) } };
+  return { path: p.path, options: { shot: true, fingerprint: true } };
+}
+
+// ---------- M133: the model reads the ask ----------
+const KINDS: readonly PromiseKind[] = ["opens", "shows", "presses", "links"];
+const ORDER = (x: AskPromise, y: AskPromise) => KINDS.indexOf(x.kind) - KINDS.indexOf(y.kind);
+const same = (x: AskPromise, y: AskPromise) => x.kind === y.kind && x.path === y.path && (x.text ?? "") === (y.text ?? "") && lower(x.label ?? "") === lower(y.label ?? "");
+
+/** The model's answer as promises: JSON (or JSON in a code fence), each one through validPromise, at most five. */
+export function parseModelPromises(raw: string, ask: string, changed: readonly string[], routes: readonly string[]): AskPromise[] {
+  const m = /\[[\s\S]*\]/.exec(String(raw ?? ""));
+  if (!m) return [];
+  let list: unknown;
+  try { list = JSON.parse(m[0]); } catch { return []; }
+  if (!Array.isArray(list)) return [];
+  const out: AskPromise[] = [];
+  for (const x of list.slice(0, 20)) {
+    if (!x || typeof x !== "object") continue;
+    const o = x as Record<string, unknown>;
+    const str = (k: string) => (typeof o[k] === "string" ? (o[k] as string).trim() : undefined);
+    const kind = str("kind") as PromiseKind | undefined;
+    if (!kind || !KINDS.includes(kind)) continue;
+    const p: AskPromise = { kind, path: str("path") ?? "", say: clip(str("say") ?? "", 140) };
+    for (const k of ["text", "label", "to", "after"] as const) { const v = str(k); if (v) p[k] = v; }
+    if (validPromise(p, ask, changed, routes) && !out.some((q) => same(p, q))) out.push(p);
+  }
+  return out.slice(0, MAX_PROMISES);
+}
+
+const ASK_SYSTEM = [
+  "You turn what a person asked their AI coding tool into checks a hidden browser can run on their app.",
+  "Answer with a JSON array only, at most 5 items. Each item is one of:",
+  '{"kind":"opens","path":"/x","say":"..."}: the page at path opens.',
+  '{"kind":"shows","path":"/x","text":"words","say":"..."}: these exact words show on the page.',
+  '{"kind":"presses","path":"/x","label":"button words","after":"words that show after","say":"..."}: a button or link with these words works (after is optional).',
+  '{"kind":"links","path":"/","label":"link words","to":"/x","say":"..."}: a link with these words leads to the page at to.',
+  "Rules: use only paths from the list of the project's pages, or written in the ask. Every text, label and after must be words the person wrote in the ask, copied exactly. Never invent content. say is one short plain sentence. If nothing in the ask can be checked by looking, answer [].",
+].join("\n");
+
+/** The ask's promises: the rules' first, then the model's (M133), at most five, pages first. The model gets the ask, the
+ *  project's page addresses and the changed files' names only, never file contents. */
+export async function askPromises(o: { ask: string; changed: readonly string[]; routes: readonly string[]; lane?: FastLike; off?: boolean; book: (usd: number) => void; signal: AbortSignal; timeoutMs?: number }): Promise<AskPromise[]> {
+  const rules = promisesFrom(o.ask, o.changed);
+  if (!o.lane || o.off || !String(o.ask ?? "").trim() || o.signal.aborted) return rules;
+  const ac = new AbortController();
+  const stop = () => ac.abort();
+  o.signal.addEventListener("abort", stop, { once: true });
+  const timer = setTimeout(stop, o.timeoutMs ?? 8_000);
+  try {
+    const text = [`What they asked: ${cleanAsk(o.ask)}`, `The project's pages: ${o.routes.slice(0, 60).join(", ") || "/"}`, `Files the change touched: ${o.changed.slice(0, 40).join(", ") || "none"}`].join("\n");
+    const gone = new Promise<never>((_, no) => ac.signal.addEventListener("abort", () => no(new Error("stopped")), { once: true }));
+    const r = await Promise.race([o.lane.run({ text, system: ASK_SYSTEM, raw: true, maxTokens: 600 }, () => {}, ac.signal), gone]);
+    if (r.costUsd > 0) o.book(r.costUsd);
+    const fromModel = parseModelPromises(r.text, o.ask, o.changed, o.routes);
+    const out = [...rules];
+    for (const p of fromModel) if (!out.some((q) => same(p, q))) out.push(p);
+    return out.sort(ORDER).slice(0, MAX_PROMISES);
+  } catch { return rules; }
+  finally { clearTimeout(timer); o.signal.removeEventListener("abort", stop); }
 }
 
 const why = (s: string) => clip(redact(String(s ?? "")), 200);
@@ -135,12 +199,31 @@ export async function tryPromises(
   browser: (url: string, o: BrowserOptions) => Promise<BrowserResult>, extra: Partial<BrowserOptions>,
 ): Promise<PromiseOutcome[]> {
   const out: PromiseOutcome[] = [];
+  // M133: a promise step runs clean: the Settings hints (words that must show, a button to press) are for the home page's
+  // check, and no other buttons are pressed, so only the promise itself can keep or break it.
+  const { expectText: _t, press: _p, click: _c, expectAfterClick: _ac, expectAfterPress: _ap, expectPath: _ep, fingerprint: _f, ...base } = extra;
+  const clean: Partial<BrowserOptions> = { ...base, clickButtons: false };
+  // M133: an app that answers every address with the same page (a single page app's fallback) makes "a page opens" prove
+  // nothing. One made up address is opened once; a page that looks the same is could not check (words are still checked).
+  let fallback: string | undefined | null = null;
+  const fallbackPrint = async (): Promise<string | undefined> => {
+    if (fallback !== null) return fallback ?? undefined;
+    try { const r = await browser(new URL(`/squibby-no-such-page-${promises.length}`, baseUrl).href, { ...clean, fingerprint: true }); fallback = r.fingerprint; }
+    catch { fallback = undefined; }
+    return fallback ?? undefined;
+  };
   for (const p of promises) {
     if (extra.signal?.aborted) { out.push({ promise: p, result: "could_not_check", why: "Stopped." }); continue; }
     const step = stepFor(p);
     let url: string;
     try { url = new URL(step.path, baseUrl).href; } catch { out.push({ promise: p, result: "could_not_check", why: "The page address could not be made." }); continue; }
-    try { out.push(outcomeFrom(p, await browser(url, { ...extra, ...step.options }))); }
+    try {
+      const r = await browser(url, { ...clean, ...step.options });
+      const o = outcomeFrom(p, r);
+      if (p.kind === "opens" && o.result === "kept" && r.fingerprint && r.fingerprint === await fallbackPrint()) {
+        out.push({ ...o, result: "could_not_check", why: "This app shows the same page for any address, so a page opening proves nothing here." });
+      } else out.push(o);
+    }
     catch { out.push({ promise: p, result: "could_not_check", why: "The hidden browser stopped before it could try this." }); }
   }
   return out;

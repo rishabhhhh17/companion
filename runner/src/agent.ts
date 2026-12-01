@@ -64,7 +64,8 @@ import { sqliteFiles } from "./dbsafety.ts";
 import { addHouseRule, allowedByAlways, alwaysLineFor, applyRules, loadRules, withHouseRule } from "./rules.ts";
 import { liveCommand } from "./livesystems.ts";
 import { driftFlags } from "./review/drift.ts";
-import { forReceipt, promisesFrom, type PromiseOutcome } from "./review/promises.ts";
+import { askPromises, forReceipt, type AskPromise, type PromiseOutcome } from "./review/promises.ts";
+import { projectRoutes } from "./pagereach.ts";
 import { companionDirUsable } from "./companionfile.ts";
 import { buildChildEnv, commandsWithFolder, evaluate, evaluateReadOnly, leadsHome, NOT_GIVEN, refusal, taskScopeCovers, withLookup, type Verdict } from "./safety.ts";
 import { LOOK_TOOLS, RESEARCH_TOOLS, REVIEW_TOOLS, taskTools } from "./tools.ts";
@@ -644,7 +645,7 @@ export class AgentRunner {
       const askScripts = review?.asked ? async (_byTask: boolean, unboxed?: boolean) => unboxed !== true : undefined;
       let res: LadderResult;
       // M123 (F33): the ask the person typed on the done card becomes promises, tried after the page opens.
-      const promises = review?.ask ? promisesFrom(review.ask, review.changed ?? []) : [];
+      const promises = review?.ask ? await this.askPromisesFor(project, review.ask, review.changed ?? [], false, run.abort.signal) : [];
       const withP = (x: CheckResult): CheckResult => (res.promises?.length ? { ...x, promises: forReceipt(res.promises, { pictures: !!this.o.pictures && this.setting<boolean>("pictures.make") !== false }) } : x);
       try { res = await (this.o.proof ?? runLadder)({ project, store, beforeId: "live", afterId: "live", onStep: () => {}, signal: run.abort.signal, noInstall: true, noServer: !review, ...(promises.length ? { promises } : {}), run: (c, ro) => runCommand(c, { ...ro, endWithUs: true }), ...this.checkFor(project), approvals, ...(askScripts ? { askScripts } : {}), privatePages: !!review && this.setting<boolean>("check.privatePages", project) !== false,
         // M128: the pages the batch's files reach are opened too (check.reachedPages).
@@ -767,6 +768,14 @@ export class AgentRunner {
    *  added to a request): what a project, or with none the stand in, may still spend today. Every one of them asks this before
    *  it spends and books through bookSpend after. */
   roomFor(project?: string): number { return this.room(this.dayOf(project)); }
+  /** M133: the ask's promises: the rules', and the cheap model's when it may be asked (not off the record, not checks only,
+   *  room left). The model gets the ask, the page addresses and the changed file names, never file contents. */
+  private async askPromisesFor(project: string, ask: string, changed: string[], offRecord: boolean, signal: AbortSignal): Promise<AskPromise[]> {
+    const off = offRecord || this.setting<string>("review.send", project) === "checksOnly" || this.roomFor(project) <= 0;
+    let routes: string[] = [];
+    if (!off && this.o.checker) { try { routes = projectRoutes(project); } catch { /* unreadable: no routes */ } }
+    return askPromises({ ask, changed, routes, ...(this.o.checker ? { lane: this.o.checker } : {}), off, book: (u) => this.bookSpend(project, u), signal });
+  }
   /** The one place a light feature's cost is booked. Only a number is kept, never any text. */
   bookSpend(project: string | undefined, usd: number) { if (Number.isFinite(usd) && usd > 0) this.addSpend(this.dayOf(project), usd); }
   /** Every booking goes through here: the ledger, then M74's warning (spend.warnAt) the moment a project passes half or
@@ -1484,6 +1493,7 @@ export class AgentRunner {
 
     let usd = prior, booked = prior, commands = 0, status = "done";   // what was spent before it started is booked already
     const tokens = { in: 0, cacheRead: 0, out: 0 };
+    let taskAsks: AskPromise[] | undefined;   // M133: the ask's promises, read once for all of this task's tries
     const rungMs: Record<string, number> = {};   // M131: each check's time in the last check run, kept in the task log
     const book = () => { this.addSpend(cmd.project, usd - booked); booked = usd; this.taskUsd.set(cmd.agent, usd); };
     // M75: the cost pause, from this project's own usual task (the task log), read once as the task starts.
@@ -1626,6 +1636,8 @@ export class AgentRunner {
         const text = await this.askReviewer(opts.asked ?? cmd.prompt, diffText(bf, af, 40_000), Math.max(0, Math.min(1, budget - usd)), abort.signal, (c) => { usd += money(c); book(); }, offRecord);
         return parseReview(text);
       } : undefined;
+      // M133: the ask's promises, read once a task (the rules, and the cheap model when it may be asked), kept for its tries.
+      const asks = cmd.practice || this.fixChecks.has(cmd.id) ? [] : (taskAsks ??= await this.askPromisesFor(cmd.project, opts.asked ?? cmd.prompt ?? "", changed.map((c) => c.file), !!cmd.offTheRecord, abort.signal));
       try {
         res = await this.inTurn(cmd.project, () => (this.o.proof ?? runLadder)({ project: cmd.project, store, beforeId: before.id, afterId: after.id, onStep, signal: abort.signal, review, ...checking, askInstall: this.installAsker(session, cmd.agent, before.id), askScripts: this.scriptsAsker(session, cmd.agent, before.id), approvals: this.approvals(cmd.project),
           signIn: this.signInFor(cmd.agent, cmd.project, abort.signal), privatePages: this.setting<boolean>("check.privatePages", cmd.project) !== false,
@@ -1633,7 +1645,7 @@ export class AgentRunner {
           changed: changed.map((c) => c.file), reachedPages: this.setting<boolean>("check.reachedPages", cmd.project) !== false,
           // M123: the ask's promises, tried after the page opens (rules only, from the request and the changed files).
           // Only from the person's own words: never a practice's fixed move or a review's Fix it, whose prompts Squibby wrote.
-          promises: cmd.practice || this.fixChecks.has(cmd.id) ? [] : promisesFrom(opts.asked ?? cmd.prompt ?? "", changed.map((c) => c.file)) }));
+          promises: asks }));
       } catch (e) {
         res = { verdict: "failed", steps: [{ rung: "checks", label: "Checking the work", status: "failed", detail: CHECKER_STOPPED, summary: CHECKER_STOPPED, ms: 0, forModel: `The checker itself stopped: ${clip(redactOutput(String((e as Error)?.message ?? e)), 300)}` }] };
       } finally { this.watchers.get(cmd.agent)?.end("ladder"); }

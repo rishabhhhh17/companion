@@ -2,6 +2,12 @@
 
 What changed, in plain words. Newest first. Written so it can be posted while building in public.
 
+## Squibby checks what you asked, even without tests: 2 Dec 2026
+
+- **Your ask becomes checks.** When you ask for something like "add an about us page with our story and put it in the menu", Squibby works out what to look for and tries it in the hidden browser: the page opens, the words are there, the menu link goes to the right page. When all of it is there, your receipt can say "Done and proven", even if your project has no tests.
+- **It says what is missing.** If your AI forgot the menu link, the receipt says so, and Fix it can send it back.
+- **Harder to fool.** A menu link that goes to the wrong page no longer counts, and an app that shows the same page for any address can no longer make a page look like it opened.
+
 ## Measured, and a sneaky loophole closed: 2 Dec 2026
 
 - **Squibby now measures itself.** One command measures speed, how well the done check catches broken changes, and how often it would wrongly say proven, with every number dated and counted. The website is checked against these numbers.

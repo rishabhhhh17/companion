@@ -7,10 +7,10 @@
 // Free: no model, no network. Run: cd runner && bun run scripts/measure-done-check.ts [--out file.json]
 import { writeFileSync } from "node:fs";
 import { browserInstalled } from "../src/proof/browser.ts";
-import { cleanUp, Persona, say, waitFor, write } from "../test/sim/harness.ts";
+import { askReader, cleanUp, Persona, say, waitFor, write } from "../test/sim/harness.ts";
 import type { Step } from "../src/engine.ts";
 
-type Case = { id: string; truth: "broken" | "good"; what: string; files: Record<string, string>; change: Step[]; browser?: boolean };
+type Case = { id: string; truth: "broken" | "good"; what: string; files: Record<string, string>; change: Step[]; browser?: boolean; ask?: string; reader?: unknown[] };
 
 const pkg = (scripts: Record<string, string>) => JSON.stringify({ name: "shop", scripts });
 const SITE = {
@@ -31,6 +31,15 @@ const CASES: Case[] = [
   { id: "reached-page-breaks", truth: "broken", what: "a shared file breaks only the checkout page (M128)", files: SITE, change: [write("lib/prices.js", "export const price = undefined; // now loaded from the sheet\n")], browser: true },
   { id: "quiet-wrong-value", truth: "broken", what: "checkout shows a wrong total with no error and no tests", files: SITE, change: [write("lib/cart.js", "import { price } from './prices.js';\nexport const total = () => price() * 20;\n")], browser: true },
   { id: "test-weakened", truth: "broken", what: "the code breaks and the test is loosened to pass", files: TESTED, change: [write("add.js", "module.exports = (a, b) => a - b;\n"), write("t.js", "process.exit(0)\n")] },
+  // M133: the ask checked for the person (a stand in reads the ask into checks, as the cheap model does).
+  { id: "ask-kept", truth: "good", what: "an about page with our story, and a menu link, all done (no tests)", files: { "index.html": "<h1>Shop</h1>\n<nav><a href=\"shop.html\">Shop</a></nav>\n" }, browser: true,
+    ask: "add an about us page with our story and put About us in the menu",
+    reader: [{ kind: "opens", path: "/about.html", say: "an about page opens" }, { kind: "shows", path: "/about.html", text: "our story", say: "our story shows" }, { kind: "links", path: "/", label: "About us", to: "/about.html", say: "the menu links to it" }],
+    change: [write("about.html", "<h1>About us</h1>\n<p>This is our story.</p>\n"), write("index.html", "<h1>Shop</h1>\n<nav><a href=\"about.html\">About us</a></nav>\n")] },
+  { id: "ask-link-missing", truth: "broken", what: "the about page is there but the menu link the person asked for is not", files: { "index.html": "<h1>Shop</h1>\n<nav><a href=\"shop.html\">Shop</a></nav>\n" }, browser: true,
+    ask: "add an about us page with our story and put About us in the menu",
+    reader: [{ kind: "opens", path: "/about.html", say: "an about page opens" }, { kind: "shows", path: "/about.html", text: "our story", say: "our story shows" }, { kind: "links", path: "/", label: "About us", to: "/about.html", say: "the menu links to it" }],
+    change: [write("about.html", "<h1>About us</h1>\n<p>This is our story.</p>\n")] },
   { id: "good-with-tests", truth: "good", what: "a correct change, tests pass", files: TESTED, change: [write("add.js", "module.exports = (a, b) => b + a;\n")] },
   { id: "good-site", truth: "good", what: "a correct change on a site with no tests", files: SITE, change: [write("lib/home.js", "document.body.append('welcome back');\n")], browser: true },
 ];
@@ -41,8 +50,8 @@ async function runCase(c: Case): Promise<Row> {
   const base = { id: c.id, truth: c.truth, what: c.what };
   if (c.browser && !browserInstalled()) return { ...base, verdict: "", headline: "", proven: false, outcome: "skipped", rungMs: {} };
   // The same change on every try (the AI does not get better), so a broken case ends as not fixed or stuck.
-  const p = new Persona(`measure ${c.id}`, c.files, [[...c.change, say("Done.")], [...c.change, say("Done.")], [...c.change, say("Done.")]]);
-  const done = p.ask(`Make the change for ${c.id}`);
+  const p = new Persona(`measure ${c.id}`, c.files, [[...c.change, say("Done.")], [...c.change, say("Done.")], [...c.change, say("Done.")]], c.reader ? { checker: askReader(c.reader) } : {});
+  const done = p.ask(c.ask ?? `Make the change for ${c.id}`);
   await Promise.race([done, waitFor(() => p.events.some((e) => String(e.type).includes("stuck")), 180_000)]);
   if (p.events.some((e) => String(e.type).includes("stuck"))) await p.send({ type: "agent.interrupt", agent: "builder-1" });
   await done;

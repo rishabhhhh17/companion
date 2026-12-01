@@ -8,6 +8,7 @@
 // the check's own. A page on the internet (a preview) is blocked from this Mac's and the home network's addresses: by name
 // on every request, and by a proxy of the check's own that every connection goes through, which looks each name up itself
 // and connects only to a public address (publicProxy.ts), so a name that answers with a home address is never reached.
+import { createHash } from "node:crypto";
 import { existsSync, mkdirSync, readdirSync, readFileSync, rmSync } from "node:fs";
 import { homedir } from "node:os";
 import { dirname, join } from "node:path";
@@ -135,11 +136,14 @@ export type PageShot = { jpeg: string; w: number; h: number; items: import("./vi
 // notInstalled: skipped only because the hidden browser is not on this Mac yet (the page then offers the download).
 // gaps: something the check was asked to do and did not (a button from Settings it would not press), so the result is at
 // best "passed with gaps".
-export type BrowserResult = { ok: boolean; skipped?: string; notInstalled?: true; problems: string[]; consoleErrors: string[]; failedRequests: string[]; visited: string[]; ms: number; shot?: PageShot; gaps?: string[] };
+/** fingerprint (M133): a short hash of the words on the page, when asked for, to tell one page from another. */
+export type BrowserResult = { ok: boolean; skipped?: string; notInstalled?: true; problems: string[]; consoleErrors: string[]; failedRequests: string[]; visited: string[]; ms: number; shot?: PageShot; gaps?: string[]; fingerprint?: string };
 // click and expectAfterClick: the project's own .claude/proof.json (a selector, as before). press and expectAfterPress: a
 // button chosen in Settings, found by its label and pressed only when it is a plain button, link or tab whose words do not
 // sound risky, checked again on the real element. viewport: the page size (today's 1280 by 800 when not given).
-export type BrowserOptions = { expectText?: string[]; click?: string; expectAfterClick?: string; press?: string; expectAfterPress?: string; timeoutMs?: number; clickButtons?: boolean; shot?: boolean; signal?: AbortSignal; viewport?: { width: number; height: number };
+export type BrowserOptions = { expectText?: string[]; click?: string; expectAfterClick?: string; press?: string; expectAfterPress?: string;
+  /** M133: after the press, the page must be at this path (a link leads where it promised). */ expectPath?: string;
+  /** M133: give back a hash of the words on the page (BrowserResult.fingerprint). */ fingerprint?: boolean; timeoutMs?: number; clickButtons?: boolean; shot?: boolean; signal?: AbortSignal; viewport?: { width: number; height: number };
   /** The project is known to have a sign in (knownSignIn), or the page is a Vercel preview: any 401 or 403 is then a gap.
    *  Otherwise only one that asks for a sign in is (a WWW-Authenticate header, a password field, sign in words), so a
    *  change that put the whole app behind a bare error is told and fixed. A redirect to a login page is always a gap. */
@@ -324,6 +328,7 @@ export async function browserCheck(url: string, o: BrowserOptions = {}): Promise
     if (o.shot) result.shot = await pageShot(page, view).catch(() => undefined);
     const text = async () => (await page.locator("body").innerText({ timeout: 2000 }).catch(() => "")) ?? "";
     const body = await text();
+    if (o.fingerprint) result.fingerprint = createHash("sha256").update(body.replace(/\s+/g, " ").trim()).digest("hex").slice(0, 16);
     for (const want of o.expectText ?? []) if (!body.includes(want)) result.problems.push(`The words "${want}" are not on the page`);
 
     if (o.click) {
@@ -343,6 +348,12 @@ export async function browserCheck(url: string, o: BrowserOptions = {}): Promise
       if (p.pressed) {
         pressing = p.pressed;
         await page.waitForLoadState("load", { timeout: Math.min(timeout, 3000) }).catch(() => {});
+        if (o.expectPath) {
+          await page.waitForURL((u) => (u.pathname.replace(/\/+$/, "") || "/") === o.expectPath, { timeout: 3000 }).catch(() => {});
+          let at = "";
+          try { at = new URL(page.url()).pathname.replace(/\/+$/, "") || "/"; } catch { /* no address */ }
+          if (at !== o.expectPath) result.problems.push(`Pressing "${p.pressed}" went to ${at || "nowhere"}, not ${o.expectPath}`);
+        }
         if (o.expectAfterPress) {
           const ok = await page.waitForFunction((w) => (document.body?.innerText ?? "").includes(w), o.expectAfterPress, { timeout: 3000 }).then(() => true, () => false);
           if (!ok) result.problems.push(`After pressing "${p.pressed}", the words "${o.expectAfterPress}" did not appear`);

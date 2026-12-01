@@ -3,7 +3,7 @@
 // words, let the AI try again, prove the fix, and Undo must put everything back.
 import { afterAll, describe, expect, test } from "bun:test";
 import { browserInstalled } from "../../src/proof/browser.ts";
-import { cleanUp, keepTranscript, Persona, say, write } from "./harness.ts";
+import { cleanUp, keepTranscript, Persona, say, waitFor, write } from "./harness.ts";
 
 afterAll(cleanUp);
 
@@ -75,4 +75,41 @@ describe("persona: the beginner whose project has tests", () => {
     expect(r.fix).toBe(true);
     expect(p.look("after").verdict).toMatchObject({ headline: "Fixed and proven", proven: true });
   }, 120_000);
+});
+
+// M133: a beginner's ask the rules cannot read ("an about us page", no quotes, no path) on a site with no tests. The model
+// (a stand in here) turns it into checks; the page is there, so the receipt can honestly say proven (F34).
+import { askReader } from "./harness.ts";
+describe.skipIf(!browserInstalled())("persona: the beginner whose ask is checked for them", () => {
+  const SITE = {
+    "index.html": "<h1>Plant shop</h1>\n<nav><a href=\"about.html\">Shop</a></nav>\n",
+    "lib/site.js": "export const name = 'Plant shop';\n",
+  };
+  const reader = () => askReader([
+    { kind: "opens", path: "/about.html", say: "an about page opens" },
+    { kind: "shows", path: "/about.html", text: "our story", say: "“our story” shows on the about page" },
+    { kind: "links", path: "/", label: "About us", to: "/about.html", say: "the menu links to the about page" },
+  ]);
+  const ASK = "add an about us page with our story and put About us in the menu";
+  test("the AI did it all: Done and proven, on a site with no tests", async () => {
+    const r = reader();
+    const p = new Persona("beginner, ask checked", SITE, [write("about.html", "<h1>About us</h1>\n<p>This is our story.</p>\n"), write("index.html", "<h1>Plant shop</h1>\n<nav><a href=\"about.html\">About us</a></nav>\n"), say("Added the about page.")], { checker: r });
+    const receipt = await p.ask(ASK);
+    expect(r.calls).toBe(1);
+    expect((receipt.promises as { result: string }[]).map((x) => x.result)).toEqual(["kept", "kept", "kept"]);
+    expect(p.look("after").verdict).toMatchObject({ headline: "Done and proven", proven: true });
+    expect(p.fairness()).toEqual([]);
+    keepTranscript(p, "beginner-ask-checked");
+  }, 240_000);
+  test("the AI forgot the menu link: not done, and it says which", async () => {
+    const p = new Persona("beginner, forgot the link", SITE, [[write("about.html", "<h1>About us</h1>\n<p>This is our story.</p>\n"), say("Added the about page.")], [say("Done.")], [say("Done.")]], { checker: reader() });
+    const done = p.ask(ASK);
+    await Promise.race([done, waitFor(() => p.events.some((e) => String(e.type).includes("stuck")), 200_000)]);
+    if (p.events.some((e) => String(e.type).includes("stuck"))) await p.send({ type: "agent.interrupt", agent: "builder-1" });
+    const receipt = await done;
+    const missed = (receipt.promises as { say: string; result: string }[]).filter((x) => x.result === "not_kept").map((x) => x.say);
+    expect(missed).toEqual(["the menu links to the about page"]);
+    expect(p.look("after").verdict?.proven).toBe(false);
+    expect(p.fairness()).toEqual([]);
+  }, 300_000);
 });

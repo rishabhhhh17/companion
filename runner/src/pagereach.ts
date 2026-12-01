@@ -21,6 +21,13 @@ export type Reached = { file: string; hops: number; via: string };
 /** A page a change reaches, as the URL path it opens at. hops 0: the page file itself changed. */
 export type ReachedPage = Reached & { route: string };
 
+/** M133: every page the project has, as the URL paths it opens at (routeOfFile over the project's files), sorted. */
+export function projectRoutes(project: string, files: Readonly<Record<string, string>> = liveCode(project)): string[] {
+  const out = new Set<string>(["/"]);
+  for (const f of Object.keys(files)) { const r = routeOfFile(f); if (r) out.add(r); }
+  return [...out].sort();
+}
+
 /** The import graph of a project's code (path -> text), reversed: for each file, who imports it. */
 export function importGraph(files: Readonly<Record<string, string>>): ImportGraph {
   const known = new Set(Object.keys(files));
