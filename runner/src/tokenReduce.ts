@@ -1,7 +1,8 @@
 // Tokenization reduction (docs/milestones + the M121 follow on): the pure helpers that keep a conversation's context
 // small before it goes to the model, so the same task does not pay for every old turn it has ever had. Nothing here talks
 // to a network or the model: the lanes decide when to trim and what to keep, and this only says how much the context has.
-// Prototype: the helpers are real and tested, the wiring into the lanes is the next step.
+// Wired (M126): the fixing loop (engine/messages-loop/loop.ts) sends compactToolResults of its conversation. trimHistory is
+// for plain text lanes; the loop cannot drop turns, because each tool_result must answer the tool_use just before it.
 
 /** One turn a lane can send: the conversation's own words, never a system prompt. */
 export type ReduceableMessage = { role: "user" | "assistant"; content: string };
@@ -25,4 +26,46 @@ export function trimHistory(messages: readonly ReduceableMessage[], keepLast: nu
   // The Messages API needs the first turn to be the person's: leading assistant turns go (the list may then be empty).
   while (kept.length && kept[0]!.role === "assistant") kept = kept.slice(1);
   return kept;
+}
+
+/** The note put where part of an old tool output was left out. */
+export const LEFT_OUT = "characters of this older output were left out to keep the conversation small";
+/** How many of the newest tool outputs the fixing loop always sends whole. */
+export const KEEP_RECENT_RESULTS = 6;
+/** The most characters of an older tool output the fixing loop sends (its start and its end). */
+export const OLD_RESULT_CHARS = 2_000;
+
+type Block = Record<string, unknown> & { type: string };
+type LoopMessage = { role: "user" | "assistant"; content: string | Block[] };
+
+function shorten(text: string, max: number): string {
+  if (text.length <= max) return text;
+  const tail = Math.floor(max / 4), head = max - tail;
+  return `${text.slice(0, head)}\n[${text.length - head - tail} ${LEFT_OUT}]\n${text.slice(-tail)}`;
+}
+
+/**
+ * The conversation the fixing loop sends: every turn and every tool id kept, in order, but each tool output older than the
+ * newest `keepRecent` cut to its start and end, `maxChars` in all, with a note saying how much was left out. Pure: the
+ * conversation given is never changed (the loop keeps it whole for a follow up), and turns with nothing to cut are the
+ * same objects.
+ */
+export function compactToolResults<M extends LoopMessage>(messages: readonly M[], keepRecent: number, maxChars: number): M[] {
+  let seen = 0;
+  const out = [...messages];
+  for (let i = out.length - 1; i >= 0; i--) {
+    const m = out[i]!;
+    if (!Array.isArray(m.content)) continue;
+    let changed = false;
+    const blocks = [...m.content];
+    for (let k = blocks.length - 1; k >= 0; k--) {
+      const b = blocks[k]!;
+      if (b.type !== "tool_result") continue;
+      if (seen++ < keepRecent || typeof b.content !== "string" || b.content.length <= maxChars) continue;
+      blocks[k] = { ...b, content: shorten(b.content, maxChars) };
+      changed = true;
+    }
+    if (changed) out[i] = { ...m, content: blocks };
+  }
+  return out;
 }

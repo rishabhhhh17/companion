@@ -2,6 +2,11 @@
 
 What changed, in plain words. Newest first. Written so it can be posted while building in public.
 
+## Leaner fixes, and deleting an account stays deleted: 1 Dec 2026
+
+- **Long fixes send less.** When Squibby fixes something over many steps, older command output is shortened before it goes back to the AI (its start and end are kept, with a note saying how much was left out). The newest steps always go in full.
+- **A deleted account stays deleted.** If a payment message or a sign in arrives at the same moment you delete your account, it can no longer write anything back. The server keeps only the time of the delete, nothing about you.
+
 ## Squibby looks like Squibby, and the server got stricter: 28 Nov 2026
 
 - **A new usual look, still Liquid Glass.** The app now uses the website's own fonts (Geist, and Supreme for the headline), the white ticket button, and the cream receipt with a torn edge when a check finishes, with a short pixel moment as it lands. No black bands, borders or fake shadows: the top strip and the ask box are glass and scroll with the page. Glass and Before are still in Settings, Look.

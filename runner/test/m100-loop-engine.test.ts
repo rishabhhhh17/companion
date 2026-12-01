@@ -1,6 +1,7 @@
 // M100 (F29): Squibby's own fixing loop, end to end through the runner, on a stand in model (a fake Messages API) and
 // fixture folders. What T05 holds for the Claude Code route holds here: the snapshot before the first write, the git block,
 // deny rules, approval cards, Stop everything mid tool, the proof deciding "Proven", and the money limits. Nothing is spent.
+import { KEEP_RECENT_RESULTS } from "../src/tokenReduce.ts";
 import { afterEach, describe, expect, test } from "bun:test";
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -243,6 +244,19 @@ describe("money", () => {
     const tight = standIn([says(text("ok"))]);
     await drain(new MessagesLoopEngine({ auth: async () => ({ token: TOKEN, base: BASE }), fetchFn: tight.fetchFn }).start(opts({ budgetUsd: 0.03 })));
     expect(tight.seen[0].body.max_tokens).toBeLessThan(MAX_TOKENS);
+  });
+  test("M126: older long tool outputs go shortened; the newest go whole, and every tool id still answers its call", async () => {
+    const steps = 9, m = standIn([...Array.from({ length: steps }, (_, i) => says(tool("Bash", { command: "npm test" }, `tu_${i}`))), says(text("All done."))]);
+    const e = new MessagesLoopEngine({ auth: async () => ({ token: TOKEN, base: BASE }), fetchFn: m.fetchFn });
+    const gen = e.start(opts());
+    let r = await gen.next();
+    while (!r.done) r = await gen.next(r.value.tool ? { ok: true, output: "START" + "y".repeat(15_000) + "END" } : undefined);
+    const last = toolResults(m.seen.at(-1)!.body);
+    expect(last.map((c: any) => c.tool_use_id)).toEqual(Array.from({ length: steps }, (_, i) => `tu_${i}`));
+    const whole = last.filter((c: any) => c.content.length > 15_000), cut = last.filter((c: any) => c.content.length < 3_000);
+    expect(whole.length).toBe(KEEP_RECENT_RESULTS);
+    expect(cut.length).toBe(steps - KEEP_RECENT_RESULTS);
+    for (const c of cut) { expect(c.content.startsWith("START")).toBe(true); expect(c.content.endsWith("END")).toBe(true); }
   });
   test("each reply's cost comes with its first turn, so the runner books it", async () => {
     const m = standIn([says(text("a"), tool("Read", { file_path: "x" })), says(text("b"))]);
