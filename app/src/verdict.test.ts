@@ -333,3 +333,31 @@ describe("the verdict", () => {
     }
   });
 });
+
+// M130 (the founder's choice B, 2 Dec 2026, from the M129 persona panel): "proven" only when a check with a real result ran
+// (the build or the tests) or what was asked was checked and kept; when only the pages opened, it works in the browser and
+// is not fully proven. New work is "Done", a fix is "Fixed". Unknown (a History row from an older task): as before.
+describe("M130: what may be called proven", () => {
+  const v = (more: Partial<Facts>) => verdictOf(factsOf("passed", "done", false, 2, more));
+  test("tests or the build passed: proven, Fixed for a fix and Done for new work", () => {
+    expect(v({ realCheck: true, work: "fix" })).toMatchObject({ kind: "proven", headline: "Fixed and proven", proven: true, tone: "good" });
+    expect(v({ realCheck: true, work: "new" })).toMatchObject({ kind: "proven", headline: "Done and proven", proven: true });
+  });
+  test("only the pages opened: works in the browser, not proven, no tick", () => {
+    const r = v({ realCheck: false, work: "new" });
+    expect(r).toMatchObject({ kind: "partial", headline: "Works in the browser", proven: false, tone: "mixed" });
+    expect(r.line).toBe("Not fully proven: no tests or build ran, and what you asked was not checked.");
+    expect(v({ realCheck: false, work: "fix" }).headline).toBe("Works in the browser");
+  });
+  test("what was asked was checked and kept counts as a real check", () => {
+    expect(v({ realCheck: false, askedKept: 1, work: "new" })).toMatchObject({ kind: "proven", headline: "Done and proven" });
+  });
+  test("not fully proven says Done for new work", () => {
+    expect(verdictOf(factsOf("partial", "done", false, 2, { work: "new" })).headline).toBe("Done, not fully proven");
+    expect(verdictOf(factsOf("partial", "done", false, 2, { work: "fix" })).headline).toBe("Fixed, not fully proven");
+  });
+  test("unknown (an older History row): exactly as before", () => {
+    expect(v({})).toMatchObject({ kind: "proven", headline: "Fixed and proven", proven: true });
+    expect(verdictOf(factsOf("partial", "done", false, 2)).headline).toBe("Fixed, not fully proven");
+  });
+});

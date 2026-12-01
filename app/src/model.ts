@@ -16,7 +16,7 @@ import { everydayReduce, everydaySettle, type Everyday } from "./everyday.ts";
 import type { ReviewRowView, WatchView, WhereNext } from "../../protocol/index.ts";
 import { reviewRowsOf } from "./reviewHistory.ts";
 import { askedRowsOf, caughtOf, flagsOf, savedRowsOf } from "./safetyNet.ts";
-import { notKeptOf, promisesOf, type AskedPromise } from "./asked.ts";
+import { keptOf, notKeptOf, promisesOf, type AskedPromise } from "./asked.ts";
 import type { AskedRowView, CaughtView, SavedRowView } from "../../protocol/index.ts";
 import { validView } from "./watch.ts";
 import { limitShown, usageFrom, type LimitReason, type LimitView, type Usage } from "./plan.ts";
@@ -58,7 +58,7 @@ export type Repeat = { first: ChangeAt; second: ChangeAt; was: string; now: stri
 // as the person changed them after the Undo. fixKept: the last restore was "Put my fix back" on a turn, which puts the fix
 // itself back, so the files are as checked (undone stays true for the same reason). earlierUndone: "Which task broke it"
 // undid an earlier task after this one: this task's files stay, but the engine no longer follows its conversation up.
-export type Receipt = { proof?: string; checkpoint: string; changed: { file: string; kind: string; added?: number; removed?: number; was?: number }[]; askWords?: number; commands: number; notUndoable: string[]; usdEstimate: number; picture?: boolean; visual?: { image?: string; before?: string; caption: string }; changedAt?: ChangeAt; repeat?: Repeat; turnTaken?: boolean; undone?: boolean; said?: string; asks?: boolean; inPlan?: boolean; gone?: boolean;
+export type Receipt = { /** M130: the task fixed a problem (true) or made something new (false); absent from older engines. */ fix?: boolean; proof?: string; checkpoint: string; changed: { file: string; kind: string; added?: number; removed?: number; was?: number }[]; askWords?: number; commands: number; notUndoable: string[]; usdEstimate: number; picture?: boolean; visual?: { image?: string; before?: string; caption: string }; changedAt?: ChangeAt; repeat?: Repeat; turnTaken?: boolean; undone?: boolean; said?: string; asks?: boolean; inPlan?: boolean; gone?: boolean;
   /** M77: the task's last words claimed the checks pass, but its proof says they did not run or failed. */
   claimedPassed?: boolean;
   /** M85: Not what you asked for, and Said one thing, ran another (the engine's review/drift.ts), at most one of each. */
@@ -1255,7 +1255,7 @@ function reduceRest(m: Model, e: Ev): Model {
       if (e.inPlan === true && m.drive && !m.drive.finished && typeof e.checkpoint === "string") m = { ...m, drive: { ...m.drive, whole: addPlanStep(m.drive.whole, e) } };
       // A new receipt is built fresh, so undone, back, fixKept and undoSafety start cleared: this is the only place they are.
       // What the engine said about the files since the last check is older than this result: it is asked again.
-      return { ...m, sinceCheck: undefined, stuck: null, practice: practiceReceipt(m.practice, e), receipt: { proof: e.proof, checkpoint: e.checkpoint, changed: e.changed, ...(typeof e.askWords === "number" ? { askWords: e.askWords } : {}), commands: e.commands, notUndoable: e.notUndoable, usdEstimate: e.usdEstimate, ...(e.picture === true ? { picture: true } : {}), ...(placeOk(e.changedAt) ? { changedAt: e.changedAt } : {}), ...(repeatOk(e.repeat) ? { repeat: e.repeat } : {}), ...saidOf(e), ...endOf(e), ...(e.claimedPassed === true ? { claimedPassed: true } : {}), ...flagsOf((e as { flags?: unknown }).flags), ...promisesOf((e as { promises?: unknown }).promises), ...notesStayOf(e), ...rechecked(e as { rechecked?: unknown }) } };
+      return { ...m, sinceCheck: undefined, stuck: null, practice: practiceReceipt(m.practice, e), receipt: { proof: e.proof, checkpoint: e.checkpoint, changed: e.changed, ...(typeof e.fix === "boolean" ? { fix: e.fix } : {}), ...(typeof e.askWords === "number" ? { askWords: e.askWords } : {}), commands: e.commands, notUndoable: e.notUndoable, usdEstimate: e.usdEstimate, ...(e.picture === true ? { picture: true } : {}), ...(placeOk(e.changedAt) ? { changedAt: e.changedAt } : {}), ...(repeatOk(e.repeat) ? { repeat: e.repeat } : {}), ...saidOf(e), ...endOf(e), ...(e.claimedPassed === true ? { claimedPassed: true } : {}), ...flagsOf((e as { flags?: unknown }).flags), ...promisesOf((e as { promises?: unknown }).promises), ...notesStayOf(e), ...rechecked(e as { rechecked?: unknown }) } };
     }
     // With no folder chosen, Settings asks for the settings for every project (the stand in project): only those are read
     // from it (settingsStore.ts), never a project's memory for the Memory tab.
@@ -1820,6 +1820,10 @@ export function receiptFacts(m: Pick<Model, "receipt" | "task" | "teach">): Fact
     turnOpen: !!(m.teach && m.teach.checkpoint === r.checkpoint && teachOpen(m.teach)),
     ...(stillOf(r.rechecked) ? { stillThere: stillOf(r.rechecked) } : {}),
     ...(notKeptOf(r.promises) ? { notKept: notKeptOf(r.promises) } : {}),
+    // M130 (choice B): known only from this task's own check: did the build or the tests pass, or only the pages open?
+    ...(steps.length ? { realCheck: steps.some((s) => (s.rung === "checks" || s.rung === "tests") && s.status === "passed") } : {}),
+    ...(keptOf(r.promises) ? { askedKept: keptOf(r.promises) } : {}),
+    ...(typeof r.fix === "boolean" ? { work: r.fix ? "fix" as const : "new" as const } : {}),
   };
 }
 /** M104: the receipt's rechecked part, when it is of its known shape. */

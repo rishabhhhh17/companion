@@ -26,6 +26,11 @@ export type Facts = {
   turnOpen?: boolean;      // a "your turn" has put old code back in one place
   stillThere?: number;     // M104: a review's Fix it left this many of its problems there (the rules looked again)
   notKept?: number;        // M123: promises of the ask the hidden browser found broken (did it do what you asked)
+  /** M130: a check with a real result passed (the build or the tests). false: only the project starting and its pages
+   *  opening. Unknown (undefined, an older History row): as before. */
+  realCheck?: boolean;
+  askedKept?: number;      // M130: promises of the ask the hidden browser found kept (they count as a real check)
+  work?: "fix" | "new";    // M130: the task fixed a problem (Fix it, a practice, a rescue) or made something new; unknown: "fix" words
 };
 
 export type VerdictKind =
@@ -95,9 +100,11 @@ function body(f: Facts): Body {
     if (f.turnOpen) return { kind: "turn", headline: V.turn, line: V.turnLine, tone: "mixed", icon: "wait" };
     // The checks passed but nothing was changed: nothing was fixed, so it is never "Fixed and proven" (must fix 7).
     if (f.changed === 0) return { kind: "passes", headline: V.passes, line: V.passesLine, tone: "good", icon: "tick" };
-    return { kind: "proven", headline: V.proven, line: null, tone: "good", icon: "tick" };
+    // M130 (choice B): only the pages opened, and nothing of the ask was checked: it works in the browser, not proven.
+    if (f.realCheck === false && !(f.askedKept ?? 0)) return { kind: "partial", headline: V.opened, line: V.openedLine, tone: "mixed", icon: "wait" };
+    return { kind: "proven", headline: f.work === "new" ? V.provenNew : V.proven, line: null, tone: "good", icon: "tick" };
   }
-  if (f.proof === "partial") return { kind: "partial", headline: V.partial, line: missingWords(f.missing), tone: "mixed", icon: "wait" };
+  if (f.proof === "partial") return { kind: "partial", headline: f.work === "new" ? V.partialNew : V.partial, line: missingWords(f.missing), tone: "mixed", icon: "wait" };
   if (f.changed > 0) return { kind: "unchecked", headline: V.unchecked, line: V.uncheckedLine, tone: "plain", icon: "wait" };
   return { kind: "noChange", headline: V.noChange, line: null, tone: "plain", icon: "wait" };
 }

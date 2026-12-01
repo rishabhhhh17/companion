@@ -2,6 +2,11 @@
 
 What changed, in plain words. Newest first. Written so it can be posted while building in public.
 
+## "Proven" means proven: 2 Dec 2026
+
+- **A receipt says proven only when something real was checked.** That means your project's tests or build passed, or what you asked for was checked in the browser and was there. If only your pages opened without errors, it now says "Works in the browser" and tells you it is not fully proven.
+- **New work says Done, fixes say Fixed.** "Done and proven" for something new you asked for, "Fixed and proven" when Squibby fixed a problem.
+
 ## Simulated testers walk every feature: 2 Dec 2026
 
 - **Every feature now has a simulated person walking it.** Six personas (a Lovable beginner, a team lead, a careful person in Settings, and three unlucky ones) use the real engine with a stand in AI, on made up projects, and the tests read what the person would see. A new feature cannot ship without one: a test fails when any of the engine's 108 commands has no journey.

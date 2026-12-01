@@ -480,10 +480,15 @@ export const S = {
   },
   verdict: {
     proven: "Fixed and proven",
+    // M130 (choice B, 2 Dec 2026): new work is Done, not Fixed; only the pages opening is not proven.
+    provenNew: "Done and proven",
+    opened: "Works in the browser",
+    openedLine: "Not fully proven: no tests or build ran, and what you asked was not checked.",
     // The checks passed on a task that changed nothing (must fix 7): nothing was fixed, so it is never "Fixed".
     passes: "Checked, it passes",
     passesLine: "Nothing needed changing.",
     partial: "Fixed, not fully proven",
+    partialNew: "Done, not fully proven",
     someCouldNotRun: "Some checks could not run.",
     couldNotRun: (names: string) => `${names} could not run.`,
     and: "and",

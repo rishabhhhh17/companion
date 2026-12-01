@@ -18,4 +18,6 @@ export function promisesOf(v: unknown): { promises?: AskedPromise[] } {
 }
 
 /** How many promises the hidden browser found broken. Could not check never counts either way. */
+/** M130: promises of the ask the hidden browser found kept. */
+export const keptOf = (ps: readonly AskedPromise[] | undefined): number => (ps ?? []).filter((p) => p.result === "kept").length;
 export const notKeptOf = (ps: readonly AskedPromise[] | undefined): number => (ps ?? []).filter((p) => p.result === "not_kept").length;

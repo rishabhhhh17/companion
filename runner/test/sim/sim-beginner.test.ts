@@ -41,7 +41,10 @@ describe.skipIf(!browserInstalled())("persona: the Lovable beginner", () => {
     expect(last.verdict).toBe("passed");
     expect(last.reached).toEqual([{ route: "/cart.html", status: "opened" }, { route: "/checkout.html", status: "opened" }]);
     const shown = p.look("after the fix");
-    expect(shown.verdict?.kind).toBeTruthy();
+    // M130 (choice B): this site has no tests or build, and the ask was not checked, so it works in the browser and is not
+    // called proven. It is new work, not a fix.
+    expect(receipt.fix).toBe(false);
+    expect(shown.verdict).toMatchObject({ headline: "Works in the browser", proven: false });
     expect(shown.m.task?.proof?.reached?.length).toBe(2);
 
     // Undo puts the shared file back exactly.
@@ -53,4 +56,23 @@ describe.skipIf(!browserInstalled())("persona: the Lovable beginner", () => {
     expect(p.fairness()).toEqual([]);
     keepTranscript(p, "beginner");
   }, 240_000);
+});
+
+// M130: with real tests, new work is "Done and proven" and a fix from Point at the problem is "Fixed and proven".
+import { fixFoundPrompt } from "../../src/fixfound.ts";
+describe("persona: the beginner whose project has tests", () => {
+  const withTests = { "package.json": JSON.stringify({ name: "shop", scripts: { test: "node t.js" } }), "t.js": "process.exit(0)\n", "price.js": "module.exports = 12;\n" };
+  test("new work with passing tests: Done and proven", async () => {
+    const p = new Persona("beginner with tests", withTests, [write("price.js", "module.exports = 12.5;\n"), say("Done.")]);
+    const r = await p.ask("Change the price to 12.50");
+    expect(r.fix).toBe(false);
+    expect(p.look("after").verdict).toMatchObject({ headline: "Done and proven", proven: true });
+    expect(p.fairness()).toEqual([]);
+  }, 120_000);
+  test("a fix from Point at the problem: Fixed and proven", async () => {
+    const p = new Persona("beginner fixing", withTests, [write("price.js", "module.exports = Number(12);\n"), say("Fixed.")]);
+    const r = await p.ask(fixFoundPrompt({ label: "Running the tests", detail: "expected 12" }));
+    expect(r.fix).toBe(true);
+    expect(p.look("after").verdict).toMatchObject({ headline: "Fixed and proven", proven: true });
+  }, 120_000);
 });
