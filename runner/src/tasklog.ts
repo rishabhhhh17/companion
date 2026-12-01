@@ -105,6 +105,9 @@ export class TaskLog {
     if (!have.includes("note")) this.db.run("ALTER TABLE tasks ADD COLUMN note TEXT");
     // M94: 1 when an ask was about a live system (a copy on this Mac can't bring it back), for What Squibby saved you.
     if (!have.includes("live")) this.db.run("ALTER TABLE tasks ADD COLUMN live INTEGER NOT NULL DEFAULT 0");
+    // M131 (measure everything): the task's token counts and each check's time in ms, as JSON of numbers only (never words).
+    if (!have.includes("tokens")) this.db.run("ALTER TABLE tasks ADD COLUMN tokens TEXT");
+    if (!have.includes("rung_ms")) this.db.run("ALTER TABLE tasks ADD COLUMN rung_ms TEXT");
     // M94 (What Squibby saved you): one row per real event that stopped waste, as it happened. kind: the event; ref: what it
     // was about (a task's id, or the version Which task broke it? found), so one event is counted once however often it is
     // written; choice: the person's answer where there is one (a known word only). No words, no amounts.
@@ -262,14 +265,29 @@ export class TaskLog {
     const days = new Set([...tasks.map((t) => day(t.at)), ...reviews.map((r) => day(r.at))].filter(Boolean));
     return { jobs: tasks.filter((t) => t.mode !== GUARD_MODE && t.mode !== ASK_MODE).length, days: days.size };
   }
-  finish(id: number, status: string, usd: number, endedAt: string, receipt?: { checkpoint: string; changed: number; proof: string; failedCheck?: string; still?: number; asked?: { kept: number; missing: number } }) {
+  finish(id: number, status: string, usd: number, endedAt: string, receipt?: { checkpoint: string; changed: number; proof: string; failedCheck?: string; still?: number; asked?: { kept: number; missing: number }; tokens?: { in: number; cacheRead: number; out: number }; rungMs?: Record<string, number> }) {
     const failed = receipt?.proof === "failed" && receipt.failedCheck && RUNGS.includes(receipt.failedCheck) ? receipt.failedCheck : null;
     const still = receipt?.still && Number.isInteger(receipt.still) && receipt.still > 0 ? Math.min(receipt.still, 20) : null;
     const count = (n: unknown) => (typeof n === "number" && Number.isInteger(n) && n >= 0 && n <= 5 ? n : null);
     const ak = count(receipt?.asked?.kept), am = count(receipt?.asked?.missing);
     const asked = ak !== null && am !== null && ak + am > 0 && ak + am <= 5 ? [ak, am] : [null, null];
-    this.db.query("UPDATE tasks SET status = ?, usd = ?, ended_at = ?, checkpoint = COALESCE(?, checkpoint), changed = ?, proof = ?, failed_check = ?, still = ?, asked_kept = ?, asked_missing = ? WHERE id = ?")
-      .run(status, usd, endedAt, receipt?.checkpoint ?? null, receipt?.changed ?? null, receipt?.proof ?? null, failed, still, asked[0], asked[1], id);
+    // M131: whole, non negative counts only; a rung's time only for a known rung.
+    const whole = (n: unknown): n is number => typeof n === "number" && Number.isInteger(n) && n >= 0 && n < 1e10;
+    const t = receipt?.tokens;
+    const tokens = t && whole(t.in) && whole(t.cacheRead) && whole(t.out) ? JSON.stringify({ in: t.in, cacheRead: t.cacheRead, out: t.out }) : null;
+    const rungs = Object.entries(receipt?.rungMs ?? {}).filter(([r, ms]) => RUNGS.includes(r) && whole(ms));
+    const rungMs = rungs.length ? JSON.stringify(Object.fromEntries(rungs)) : null;
+    this.db.query("UPDATE tasks SET status = ?, usd = ?, ended_at = ?, checkpoint = COALESCE(?, checkpoint), changed = ?, proof = ?, failed_check = ?, still = ?, asked_kept = ?, asked_missing = ?, tokens = ?, rung_ms = ? WHERE id = ?")
+      .run(status, usd, endedAt, receipt?.checkpoint ?? null, receipt?.changed ?? null, receipt?.proof ?? null, failed, still, asked[0], asked[1], tokens, rungMs, id);
+  }
+  /** M131: every finished task's measurable facts (proof, cost, seconds, tokens, each check's ms), oldest first. Counts only. */
+  measures(project?: string): { proof: string | null; usd: number; seconds: number | null; tokens: { in: number; cacheRead: number; out: number } | null; rungMs: Record<string, number> }[] {
+    const rows = this.db.query(`SELECT proof, usd, started_at, ended_at, tokens, rung_ms FROM tasks WHERE ended_at IS NOT NULL${project ? " AND project = ?" : ""} ORDER BY id`).all(...(project ? [project] : [])) as { proof: string | null; usd: number; started_at: string; ended_at: string; tokens: string | null; rung_ms: string | null }[];
+    const read = (j: string | null) => { try { return j ? JSON.parse(j) : null; } catch { return null; } };
+    return rows.map((r) => {
+      const secs = (Date.parse(r.ended_at) - Date.parse(r.started_at)) / 1000;
+      return { proof: r.proof, usd: r.usd, seconds: Number.isFinite(secs) && secs >= 0 ? Math.round(secs) : null, tokens: read(r.tokens), rungMs: read(r.rung_ms) ?? {} };
+    });
   }
   // An Undo back to checkpoint number fromN took back every task of this project that started there or later (upToN: only
   // up to that number, for an Undo of one task). Each is marked with the Undo's safety copy, unless an earlier Undo already

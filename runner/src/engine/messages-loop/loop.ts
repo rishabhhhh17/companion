@@ -55,6 +55,8 @@ export type LoopDeps = {
   hardCapUsd?: number;
   /** The executor this engine carries (executor.ts boxedExecutor). Tests may pass one with a stand in command runner. */
   executor?: ToolExecutor;
+  /** M131: false sends every old tool output whole (for measuring what tokenReduce.ts saves); the app never sets it. */
+  compact?: boolean;
 };
 
 type Block = Record<string, unknown> & { type: string };
@@ -155,7 +157,7 @@ export class MessagesLoopEngine implements Engine {
         if (n >= turns) throw new EngineStop("error_max_turns: the most turns for one task were used");
         // Older tool outputs go shortened (tokenReduce.ts); the conversation kept for a follow up stays whole.
         // The hard cap, before the request is sent: room for its whole input and a useful answer, or no request at all.
-        const base = { model: opts.model, system: [{ type: "text", text: system, cache_control: { type: "ephemeral" } }], ...(tools.length ? { tools } : {}), messages: compactToolResults(messages, KEEP_RECENT_RESULTS, OLD_RESULT_CHARS), ...apiShape(opts.model, "agent") };
+        const base = { model: opts.model, system: [{ type: "text", text: system, cache_control: { type: "ephemeral" } }], ...(tools.length ? { tools } : {}), messages: this.d.compact === false ? messages : compactToolResults(messages, KEEP_RECENT_RESULTS, OLD_RESULT_CHARS), ...apiShape(opts.model, "agent") };
         const bytes = Buffer.byteLength(JSON.stringify({ ...base, max_tokens: MAX_TOKENS }));   // the whole body, at its longest
         const room = cap - spent - worstCaseUsd(opts.model, bytes, 0);
         const maxTokens = Math.min(MAX_TOKENS, Math.floor(room / outputUsdPerToken(opts.model)));

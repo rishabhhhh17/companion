@@ -1484,6 +1484,7 @@ export class AgentRunner {
 
     let usd = prior, booked = prior, commands = 0, status = "done";   // what was spent before it started is booked already
     const tokens = { in: 0, cacheRead: 0, out: 0 };
+    const rungMs: Record<string, number> = {};   // M131: each check's time in the last check run, kept in the task log
     const book = () => { this.addSpend(cmd.project, usd - booked); booked = usd; this.taskUsd.set(cmd.agent, usd); };
     // M75: the cost pause, from this project's own usual task (the task log), read once as the task starts.
     { let past: { usd: number }[] = []; try { past = this.o.log.list(cmd.project, 60).filter((r) => r.id !== taskId && r.endedAt); } catch { past = []; }
@@ -1636,6 +1637,8 @@ export class AgentRunner {
       } catch (e) {
         res = { verdict: "failed", steps: [{ rung: "checks", label: "Checking the work", status: "failed", detail: CHECKER_STOPPED, summary: CHECKER_STOPPED, ms: 0, forModel: `The checker itself stopped: ${clip(redactOutput(String((e as Error)?.message ?? e)), 300)}` }] };
       } finally { this.watchers.get(cmd.agent)?.end("ladder"); }
+      for (const k of Object.keys(rungMs)) delete rungMs[k];
+      for (const st of res.steps) if (typeof st.ms === "number") rungMs[st.rung] = Math.round(st.ms);
       // A check that Stop ended says nothing about the project: it is told as cancelled, and never kept as this version's
       // result (Put it online would refuse a version whose stopped check read as failed, and never check it again).
       if (abort.signal.aborted && res.verdict !== "cancelled") res = { ...res, verdict: "cancelled" };
@@ -1724,7 +1727,7 @@ export class AgentRunner {
     const still = stillCount(rechecked?.findings);
     // Save the task first, so a page that asks for the timeline when the receipt arrives sees it.
     book();
-    this.o.log.finish(taskId, status, usd, this.now().toISOString(), { checkpoint: before.id, changed: changed.length, proof, ...(proof === "failed" && failedCheck ? { failedCheck } : {}), ...(still ? { still } : {}), ...(promised.some((o) => o.result !== "could_not_check") ? { asked: { kept: promised.filter((o) => o.result === "kept").length, missing: promised.filter((o) => o.result === "not_kept").length } } : {}) });
+    this.o.log.finish(taskId, status, usd, this.now().toISOString(), { checkpoint: before.id, changed: changed.length, proof, ...(proof === "failed" && failedCheck ? { failedCheck } : {}), ...(still ? { still } : {}), ...(promised.some((o) => o.result !== "could_not_check") ? { asked: { kept: promised.filter((o) => o.result === "kept").length, missing: promised.filter((o) => o.result === "not_kept").length } } : {}), tokens: { ...tokens }, rungMs });
     this.openTasks.delete(cmd.agent);
     // Our work ends here: the project as it is now is what this step left. Later differences are the person's own.
     started.ended = true;

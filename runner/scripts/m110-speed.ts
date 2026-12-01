@@ -142,4 +142,6 @@ const idleRssMb = process.memoryUsage().rss / (1024 * 1024);
 const sample: SpeedSample = { launchToNotchMs, hoverToSmallMs, clickToOpenMs, askKeyToTypingMs, doneToNotchMs, idleCpuPct, idleRssMb };
 const evaluated = evaluateSpeed(sample);
 console.log(formatSpeedReport(evaluated));
+// M131: the numbers for the measurement suite (scripts/measure-all.ts), when it asks for them.
+if (process.env.SPEED_JSON) (await import("node:fs")).writeFileSync(process.env.SPEED_JSON, JSON.stringify({ sample, ok: evaluated.ok }));
 process.exit(evaluated.ok ? 0 : 1);
