@@ -32,7 +32,7 @@ import { onEngineBun, withPracticeBun } from "./practicerun.ts";
 import { databaseFiles, missingModule, missingWords, removeNewEmptyDatabases } from "./python.ts";
 import { DOWNLOAD_ASK, INTERNET_ASK, needsDownload, nativeGap, ranNoTests, serverEnv, serverHeldBack, serverOffline, swiftInBox, withoutNoise, WRAPPER_NOT_CACHED, type NetWhy } from "./native.ts";
 import type { Review } from "./review.ts";
-import { analyzeScripts, analyzeTests, isTestFile } from "./testguard.ts";
+import { analyzeScripts, analyzeTests, isTestFile, testCommandFiles } from "./testguard.ts";
 import { readRunFiles, runPrint, withInstallConfig, type RunApprovals } from "./approvedruns.ts";
 import { liveInstallConfig } from "./livefiles.ts";
 import { PRODUCT } from "../names.ts";
@@ -557,8 +557,18 @@ async function runRungs(o: LadderOptions): Promise<LadderResult> {
   // --- 3. tests, and were they weakened?
   if (cancelled()) return result("cancelled");
   t0 = Date.now(); emit("tests", "running");
-  const [bt, at] = [await o.store.readFiles(o.beforeId, isTestFile), await o.store.readFiles(o.afterId, isTestFile)];
-  const guard = analyzeTests(bt, at);
+  // M131: the files the test command runs directly (node t.js) are guarded too, named like tests or not.
+  // Only the few files the command names are read (a name that is not a file is simply not there).
+  // `npm test` (or pnpm, yarn, bun run) runs the package.json script: its own words name the files (as they were before).
+  const scriptOf = (cmd: string): string => {
+    const m = /^(?:npm|pnpm|yarn|bun)\s+(?:run\s+)?(test|[\w:-]+)\b/.exec(cmd.trim());
+    if (!m) return cmd;
+    try { const s = (JSON.parse(bf["package.json"] ?? "{}") as { scripts?: Record<string, string> }).scripts?.[m[1]!]; return typeof s === "string" ? `${cmd} ${s}` : cmd; } catch { return cmd; }
+  };
+  const runFiles = det.tests ? testCommandFiles(scriptOf(det.tests.command)) : [];
+  const guarded = (p: string) => isTestFile(p) || runFiles.includes(p);
+  const [bt, at] = [await o.store.readFiles(o.beforeId, guarded), await o.store.readFiles(o.afterId, guarded)];
+  const guard = analyzeTests(bt, at, runFiles);
   if (!guard.ok) return result("failed", finish("tests", "failed", guard.problems.join(". ") + ".", t0, null, undefined, { summary: WEAKENED_SUMMARY }));
   if (det.tests && skip.has("test")) { const w = leftOut("test"); left.push(w); finish("tests", "skipped", w, t0); }
   else if (det.tests && noRun) finish("tests", "skipped", runShort, t0);

@@ -2,6 +2,12 @@
 
 What changed, in plain words. Newest first. Written so it can be posted while building in public.
 
+## Measured, and a sneaky loophole closed: 2 Dec 2026
+
+- **Squibby now measures itself.** One command measures speed, how well the done check catches broken changes, and how often it would wrongly say proven, with every number dated and counted. The website is checked against these numbers.
+- **A loosened test can no longer slip through.** If your AI breaks the code and rewrites the test file so it always passes, the check now fails, even when the project runs its tests with a plain file like `node t.js`. Before, that case was called proven.
+- **The website says only what is true.** A few lines were wrong or out of date (fonts, the usage server, copies of key files, a pointing result with no record behind it). They are fixed, and the site now says over 100 people use Squibby.
+
 ## "Proven" means proven: 2 Dec 2026
 
 - **A receipt says proven only when something real was checked.** That means your project's tests or build passed, or what you asked for was checked in the browser and was there. If only your pages opened without errors, it now says "Works in the browser" and tells you it is not fully proven.

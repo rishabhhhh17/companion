@@ -1,0 +1,250 @@
+{
+  "measured": "2026-12-01T22:40:55.692Z",
+  "commit": "78d6d976",
+  "dirty": false,
+  "metrics": {
+    "speed.launchToNotchMs": {
+      "value": 112.7,
+      "unit": "ms",
+      "sample": 1,
+      "command": "sh scripts/m110-speed.sh",
+      "note": "the built pages in a headless browser with a stand in shell; not the signed app",
+      "date": "2026-12-01T22:40:55.692Z"
+    },
+    "speed.hoverToSmallMs": {
+      "value": 12.6,
+      "unit": "ms",
+      "sample": 1,
+      "command": "sh scripts/m110-speed.sh",
+      "note": "the built pages in a headless browser with a stand in shell; not the signed app",
+      "date": "2026-12-01T22:40:55.692Z"
+    },
+    "speed.clickToOpenMs": {
+      "value": 20.4,
+      "unit": "ms",
+      "sample": 1,
+      "command": "sh scripts/m110-speed.sh",
+      "note": "the built pages in a headless browser with a stand in shell; not the signed app",
+      "date": "2026-12-01T22:40:55.692Z"
+    },
+    "speed.askKeyToTypingMs": {
+      "value": 28.3,
+      "unit": "ms",
+      "sample": 1,
+      "command": "sh scripts/m110-speed.sh",
+      "note": "the built pages in a headless browser with a stand in shell; not the signed app",
+      "date": "2026-12-01T22:40:55.692Z"
+    },
+    "speed.doneToNotchMs": {
+      "value": 51.5,
+      "unit": "ms",
+      "sample": 1,
+      "command": "sh scripts/m110-speed.sh",
+      "note": "the built pages in a headless browser with a stand in shell; not the signed app",
+      "date": "2026-12-01T22:40:55.692Z"
+    },
+    "speed.idleCpuPct": {
+      "value": 0.4,
+      "unit": "%",
+      "sample": 1,
+      "command": "sh scripts/m110-speed.sh",
+      "note": "the built pages in a headless browser with a stand in shell; not the signed app",
+      "date": "2026-12-01T22:40:55.692Z"
+    },
+    "speed.idleRssMb": {
+      "value": 114.3,
+      "unit": "MB",
+      "sample": 1,
+      "command": "sh scripts/m110-speed.sh",
+      "note": "the built pages in a headless browser with a stand in shell; not the signed app",
+      "date": "2026-12-01T22:40:55.692Z"
+    },
+    "speed.allWithinBudget": {
+      "value": true,
+      "command": "sh scripts/m110-speed.sh",
+      "date": "2026-12-01T22:40:55.692Z"
+    },
+    "doneCheck.brokenCaught": {
+      "value": 5,
+      "sample": 6,
+      "command": "cd runner && bun run scripts/measure-done-check.ts",
+      "note": "planted broken changes that were not called proven",
+      "date": "2026-12-01T22:40:55.692Z"
+    },
+    "doneCheck.falseProven": {
+      "value": 1,
+      "sample": 6,
+      "command": "cd runner && bun run scripts/measure-done-check.ts",
+      "note": "planted broken changes that were called proven",
+      "date": "2026-12-01T22:40:55.692Z"
+    },
+    "doneCheck.falseAlarm": {
+      "value": 0,
+      "sample": 2,
+      "command": "cd runner && bun run scripts/measure-done-check.ts",
+      "note": "planted good changes that were called broken",
+      "date": "2026-12-01T22:40:55.692Z"
+    },
+    "doneCheck.skipped": {
+      "value": 0,
+      "command": "cd runner && bun run scripts/measure-done-check.ts",
+      "note": "cases that need the hidden browser, when it is not installed",
+      "date": "2026-12-01T22:40:55.692Z"
+    },
+    "doneCheck.medianMs.install": {
+      "value": 68,
+      "unit": "ms",
+      "sample": 8,
+      "command": "cd runner && bun run scripts/measure-done-check.ts",
+      "note": "small made up projects on this Mac",
+      "date": "2026-12-01T22:40:55.692Z"
+    },
+    "doneCheck.medianMs.checks": {
+      "value": 0,
+      "unit": "ms",
+      "sample": 8,
+      "command": "cd runner && bun run scripts/measure-done-check.ts",
+      "note": "small made up projects on this Mac",
+      "date": "2026-12-01T22:40:55.692Z"
+    },
+    "doneCheck.medianMs.tests": {
+      "value": 15,
+      "unit": "ms",
+      "sample": 7,
+      "command": "cd runner && bun run scripts/measure-done-check.ts",
+      "note": "small made up projects on this Mac",
+      "date": "2026-12-01T22:40:55.692Z"
+    },
+    "doneCheck.medianMs.start": {
+      "value": 0,
+      "unit": "ms",
+      "sample": 6,
+      "command": "cd runner && bun run scripts/measure-done-check.ts",
+      "note": "small made up projects on this Mac",
+      "date": "2026-12-01T22:40:55.692Z"
+    },
+    "doneCheck.medianMs.browser": {
+      "value": 687,
+      "unit": "ms",
+      "sample": 6,
+      "command": "cd runner && bun run scripts/measure-done-check.ts",
+      "note": "small made up projects on this Mac",
+      "date": "2026-12-01T22:40:55.692Z"
+    },
+    "sim.journeysPassed": {
+      "value": 13,
+      "sample": 13,
+      "command": "cd runner && bun test test/sim/",
+      "date": "2026-12-01T22:40:55.692Z"
+    },
+    "sim.commandsWalked": {
+      "value": 108,
+      "sample": 108,
+      "command": "cd runner && bun test test/sim/coverage.test.ts",
+      "date": "2026-12-01T22:40:55.692Z"
+    },
+    "product.aiToolsConnectable": {
+      "value": 17,
+      "command": "protocol/aitools.json",
+      "note": "tools Squibby can connect to; not all are tried on a real Mac",
+      "date": "2026-12-01T22:40:55.692Z"
+    },
+    "product.settings": {
+      "value": 239,
+      "command": "protocol/settings.json",
+      "date": "2026-12-01T22:40:55.692Z"
+    },
+    "product.protocolCommands": {
+      "value": 108,
+      "command": "protocol/commands.json",
+      "date": "2026-12-01T22:40:55.692Z"
+    },
+    "tests.runner": {
+      "value": 6642,
+      "command": "sh scripts/test-all.sh",
+      "date": "2026-12-01T22:40:55.692Z"
+    },
+    "tests.usage_proxy": {
+      "value": 1099,
+      "command": "sh scripts/test-all.sh",
+      "date": "2026-12-01T22:40:55.692Z"
+    },
+    "tests.rescue_projects": {
+      "value": 27,
+      "command": "sh scripts/test-all.sh",
+      "date": "2026-12-01T22:40:55.692Z"
+    },
+    "tests.prompt_help_eval_free": {
+      "value": 12,
+      "command": "sh scripts/test-all.sh",
+      "date": "2026-12-01T22:40:55.692Z"
+    },
+    "tests.eval_sets_dry": {
+      "value": 255,
+      "command": "sh scripts/test-all.sh",
+      "date": "2026-12-01T22:40:55.692Z"
+    },
+    "tests.rust_shell": {
+      "value": 1444,
+      "command": "sh scripts/test-all.sh",
+      "date": "2026-12-01T22:40:55.692Z"
+    },
+    "tests.pages": {
+      "value": 4657,
+      "command": "sh scripts/test-all.sh",
+      "date": "2026-12-01T22:40:55.692Z"
+    },
+    "tests.pages_rendered_and_clicked_through": {
+      "value": 320,
+      "command": "sh scripts/test-all.sh",
+      "date": "2026-12-01T22:40:55.692Z"
+    },
+    "tests.release_scripts": {
+      "value": 25,
+      "command": "sh scripts/test-all.sh",
+      "date": "2026-12-01T22:40:55.692Z"
+    },
+    "tests.total": {
+      "value": 14481,
+      "command": "sh scripts/test-all.sh",
+      "note": "every suite passed",
+      "date": "2026-12-01T22:40:55.692Z"
+    },
+    "paidEval.explain.lastRun": {
+      "value": "2026-10-22",
+      "command": "bun run evals/explain/run.ts --spend",
+      "note": "evals/explain/results/2026-10-22T17-22-22-821Z-spend.json",
+      "date": "2026-12-01T22:40:55.692Z"
+    },
+    "paidEval.second-look.lastRun": {
+      "value": "2026-10-24",
+      "command": "bun run evals/second-look/run.ts --spend",
+      "note": "evals/second-look/results/2026-10-24T12-49-57-247Z-spend.json",
+      "date": "2026-12-01T22:40:55.692Z"
+    },
+    "paidEval.fix-projects.lastRun": {
+      "value": "2026-10-26",
+      "command": "bun run evals/fix-projects/run.ts --spend",
+      "note": "evals/fix-projects/results/2026-10-26T15-06-04-813Z-spend.json",
+      "date": "2026-12-01T22:40:55.692Z"
+    },
+    "paidEval.loop-breaker.lastRun": {
+      "value": "2026-10-23",
+      "command": "bun run evals/loop-breaker/run.ts --spend",
+      "note": "evals/loop-breaker/results/2026-10-23T10-12-19-116Z-spend.json",
+      "date": "2026-12-01T22:40:55.692Z"
+    },
+    "paidEval.review-catch.lastRun": {
+      "value": "2026-10-22",
+      "command": "bun run evals/review-catch/run.ts --spend",
+      "note": "evals/review-catch/results/2026-10-22T17-26-52-038Z-spend.json",
+      "date": "2026-12-01T22:40:55.692Z"
+    },
+    "paidEval.show-me-how.lastRun": {
+      "value": "2026-10-23",
+      "command": "bun run evals/show-me-how/run.ts --spend",
+      "note": "evals/show-me-how/results/2026-10-23T10-13-48-060Z-spend.json",
+      "date": "2026-12-01T22:40:55.692Z"
+    }
+  }
+}

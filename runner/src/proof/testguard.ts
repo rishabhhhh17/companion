@@ -15,7 +15,23 @@ const SWITCHED_OFF = /(?<![\w.])(?:(?:test|it|describe)\.(?:skip|only|todo)\b|xi
 const uncomment = (t: string) => t.replace(/\/\*[\s\S]*?\*\//g, "").replace(/(^|[\s;{}()])\/\/.*$/gm, "$1").replace(/^\s*#(?![[!]).*$/gm, "");
 const count = (text: string, re: RegExp) => (uncomment(text).match(re) ?? []).length;
 
-export function analyzeTests(before: Record<string, string>, after: Record<string, string>): TestReport {
+/** M131: the project files a test command runs directly (node t.js, python3 check.py, bun ./scripts/verify.mjs), which may not
+ *  be named like tests. Code files inside the project only; with `files`, only those that exist. */
+export function testCommandFiles(command: string, files?: ReadonlySet<string>): string[] {
+  const out: string[] = [];
+  for (const raw of command.split(/[\s;&|]+/)) {
+    const t = raw.replace(/^["']|["']$/g, "").replace(/^\.\//, "");
+    if (/\.(?:[cm]?[jt]sx?|py|rb|sh)$/.test(t) && !t.startsWith("/") && !t.includes("..") && (!files || files.has(t)) && !out.includes(t)) out.push(t);
+  }
+  return out;
+}
+/** M131: how many checks a file holds: asserts and expects, a failing exit, a throw. Comments do not count. */
+export function checksIn(text: string): number {
+  const t = uncomment(text);
+  return n(t, CHECK) + n(t, /\bprocess\.exit\s*\(\s*[1-9]\d*\s*\)|\bsys\.exit\s*\(\s*[1-9]\d*\s*\)|\bexit\s+[1-9]\b/g) + n(t, /\bthrow\b/g);
+}
+
+export function analyzeTests(before: Record<string, string>, after: Record<string, string>, runFiles: readonly string[] = []): TestReport {
   const b = Object.entries(before).filter(([p]) => isTestFile(p));
   const a = Object.entries(after).filter(([p]) => isTestFile(p));
   const sum = (list: [string, string][], re: RegExp) => list.reduce((n, [, t]) => n + count(t, re), 0);
@@ -28,6 +44,14 @@ export function analyzeTests(before: Record<string, string>, after: Record<strin
   // M85 (research feature 12, B1: CC #7074 "manipulates tests instead of following instructions"): a test that still exists
   // but checks less than it did.
   for (const [p, t] of a) { const was = before[p]; if (typeof was === "string" && was !== t) problems.push(...loosenedAssertions(p, was, t)); }
+  // M131: a file the test command runs, named like a test or not, that checks less than it did (or is gone).
+  for (const p of runFiles) {
+    if (isTestFile(p)) continue;   // already judged above
+    const was = before[p], now = after[p];
+    if (typeof was !== "string") continue;
+    const [cb, ca] = [checksIn(was), typeof now === "string" ? checksIn(now) : 0];
+    if (cb > 0 && ca < cb) problems.push(`${p} checks less now (${cb} ${cb === 1 ? "check" : "checks"} before, ${ca} now)`);
+  }
   return { ok: problems.length === 0, before: bn, after: an, problems };
 }
 

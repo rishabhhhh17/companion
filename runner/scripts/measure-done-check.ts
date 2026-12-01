@@ -28,7 +28,7 @@ const CASES: Case[] = [
   { id: "test-fails", truth: "broken", what: "the change breaks a unit test", files: TESTED, change: [write("add.js", "module.exports = (a, b) => a - b;\n")] },
   { id: "build-fails", truth: "broken", what: "the change breaks the build", files: BUILT, change: [write("src.js", "module.exports = ;\n")] },
   { id: "home-throws", truth: "broken", what: "the home page throws an error", files: SITE, change: [write("lib/home.js", "document.body.append(undefinedThing.name);\n")], browser: true },
-  { id: "reached-page-breaks", truth: "broken", what: "a shared file breaks only the checkout page (M128)", files: SITE, change: [write("lib/prices.js", "export const price = () => undefined;\n")], browser: true },
+  { id: "reached-page-breaks", truth: "broken", what: "a shared file breaks only the checkout page (M128)", files: SITE, change: [write("lib/prices.js", "export const price = undefined; // now loaded from the sheet\n")], browser: true },
   { id: "quiet-wrong-value", truth: "broken", what: "checkout shows a wrong total with no error and no tests", files: SITE, change: [write("lib/cart.js", "import { price } from './prices.js';\nexport const total = () => price() * 20;\n")], browser: true },
   { id: "test-weakened", truth: "broken", what: "the code breaks and the test is loosened to pass", files: TESTED, change: [write("add.js", "module.exports = (a, b) => a - b;\n"), write("t.js", "process.exit(0)\n")] },
   { id: "good-with-tests", truth: "good", what: "a correct change, tests pass", files: TESTED, change: [write("add.js", "module.exports = (a, b) => b + a;\n")] },
@@ -48,7 +48,7 @@ async function runCase(c: Case): Promise<Row> {
   await done;
   const v = p.look("result").verdict!;
   const rungMs: Record<string, number> = {};
-  for (const e of p.events as Record<string, any>[]) if (e.type === "proof.step" && e.status !== "running" && typeof e.ms === "number") rungMs[e.rung] = e.ms;
+  for (const e of p.events as Record<string, any>[]) if (e.type === "proof.step" && (e.status === "passed" || e.status === "failed") && typeof e.ms === "number") rungMs[e.rung] = e.ms;   // a skipped step took no time
   const outcome: Row["outcome"] = c.truth === "broken" ? (v.proven ? "false_proven" : "caught") : v.kind === "failed" || v.kind === "error" ? "false_alarm" : v.proven ? "right" : "honest_unproven";
   return { ...base, verdict: v.kind, headline: v.headline, proven: !!v.proven, outcome, rungMs };
 }
