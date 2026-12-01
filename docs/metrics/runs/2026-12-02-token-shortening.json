@@ -1,0 +1,367 @@
+{
+  "standIn": false,
+  "costsUsd": [
+    0.013309899999999998,
+    0.009734999999999999,
+    0.010752999999999999,
+    0.010783,
+    0.011807599999999998,
+    0.010505,
+    0.0118596,
+    0.0120116,
+    0.010263,
+    0.010273000000000001,
+    0.011167,
+    0.010308999999999999,
+    0.0052618000000000005,
+    0.0051497999999999995,
+    0.007710399999999999,
+    0.0089924,
+    0.007166399999999999,
+    0.0071784,
+    0.011099,
+    0.011049,
+    0.021324799999999998,
+    0.0135204,
+    0.012770400000000001,
+    0.011406399999999999
+  ],
+  "fixes": [
+    {
+      "id": "add",
+      "proven": true,
+      "costUsd": 0.013309899999999998,
+      "requests": 5,
+      "ended": "done",
+      "compact": false,
+      "tokens": {
+        "in": 1821,
+        "cacheRead": 6252,
+        "cacheWrite": 1563,
+        "out": 451
+      }
+    },
+    {
+      "id": "add",
+      "proven": true,
+      "costUsd": 0.009734999999999999,
+      "requests": 5,
+      "ended": "done",
+      "compact": true,
+      "tokens": {
+        "in": 1821,
+        "cacheRead": 7815,
+        "cacheWrite": 0,
+        "out": 453
+      }
+    },
+    {
+      "id": "sum-list",
+      "proven": true,
+      "costUsd": 0.010752999999999999,
+      "requests": 5,
+      "ended": "done",
+      "compact": false,
+      "tokens": {
+        "in": 2260,
+        "cacheRead": 7815,
+        "cacheWrite": 0,
+        "out": 467
+      }
+    },
+    {
+      "id": "sum-list",
+      "proven": true,
+      "costUsd": 0.010783,
+      "requests": 5,
+      "ended": "done",
+      "compact": true,
+      "tokens": {
+        "in": 2260,
+        "cacheRead": 7815,
+        "cacheWrite": 0,
+        "out": 470
+      }
+    },
+    {
+      "id": "shout",
+      "proven": true,
+      "costUsd": 0.011807599999999998,
+      "requests": 6,
+      "ended": "done",
+      "compact": false,
+      "tokens": {
+        "in": 2566,
+        "cacheRead": 9378,
+        "cacheWrite": 0,
+        "out": 480
+      }
+    },
+    {
+      "id": "shout",
+      "proven": true,
+      "costUsd": 0.010505,
+      "requests": 5,
+      "ended": "done",
+      "compact": true,
+      "tokens": {
+        "in": 2186,
+        "cacheRead": 7815,
+        "cacheWrite": 0,
+        "out": 457
+      }
+    },
+    {
+      "id": "greet",
+      "proven": true,
+      "costUsd": 0.0118596,
+      "requests": 6,
+      "ended": "done",
+      "compact": false,
+      "tokens": {
+        "in": 2552,
+        "cacheRead": 9378,
+        "cacheWrite": 0,
+        "out": 488
+      }
+    },
+    {
+      "id": "greet",
+      "proven": true,
+      "costUsd": 0.0120116,
+      "requests": 6,
+      "ended": "done",
+      "compact": true,
+      "tokens": {
+        "in": 2568,
+        "cacheRead": 9378,
+        "cacheWrite": 0,
+        "out": 500
+      }
+    },
+    {
+      "id": "default-size",
+      "proven": true,
+      "costUsd": 0.010263,
+      "requests": 5,
+      "ended": "done",
+      "compact": false,
+      "tokens": {
+        "in": 2130,
+        "cacheRead": 7815,
+        "cacheWrite": 0,
+        "out": 444
+      }
+    },
+    {
+      "id": "default-size",
+      "proven": true,
+      "costUsd": 0.010273000000000001,
+      "requests": 5,
+      "ended": "done",
+      "compact": true,
+      "tokens": {
+        "in": 2130,
+        "cacheRead": 7815,
+        "cacheWrite": 0,
+        "out": 445
+      }
+    },
+    {
+      "id": "divide",
+      "proven": true,
+      "costUsd": 0.011167,
+      "requests": 5,
+      "ended": "done",
+      "compact": false,
+      "tokens": {
+        "in": 2312,
+        "cacheRead": 7815,
+        "cacheWrite": 0,
+        "out": 498
+      }
+    },
+    {
+      "id": "divide",
+      "proven": true,
+      "costUsd": 0.010308999999999999,
+      "requests": 5,
+      "ended": "done",
+      "compact": true,
+      "tokens": {
+        "in": 2173,
+        "cacheRead": 7815,
+        "cacheWrite": 0,
+        "out": 440
+      }
+    },
+    {
+      "id": "adult",
+      "proven": true,
+      "costUsd": 0.0052618000000000005,
+      "requests": 3,
+      "ended": "done",
+      "compact": false,
+      "tokens": {
+        "in": 807,
+        "cacheRead": 4689,
+        "cacheWrite": 0,
+        "out": 271
+      }
+    },
+    {
+      "id": "adult",
+      "proven": true,
+      "costUsd": 0.0051497999999999995,
+      "requests": 3,
+      "ended": "done",
+      "compact": true,
+      "tokens": {
+        "in": 771,
+        "cacheRead": 4689,
+        "cacheWrite": 0,
+        "out": 267
+      }
+    },
+    {
+      "id": "total-price",
+      "proven": true,
+      "costUsd": 0.007710399999999999,
+      "requests": 4,
+      "ended": "done",
+      "compact": false,
+      "tokens": {
+        "in": 1325,
+        "cacheRead": 6252,
+        "cacheWrite": 0,
+        "out": 381
+      }
+    },
+    {
+      "id": "total-price",
+      "proven": true,
+      "costUsd": 0.0089924,
+      "requests": 4,
+      "ended": "done",
+      "compact": true,
+      "tokens": {
+        "in": 1671,
+        "cacheRead": 6252,
+        "cacheWrite": 0,
+        "out": 440
+      }
+    },
+    {
+      "id": "round",
+      "proven": true,
+      "costUsd": 0.007166399999999999,
+      "requests": 4,
+      "ended": "done",
+      "compact": false,
+      "tokens": {
+        "in": 1148,
+        "cacheRead": 6252,
+        "cacheWrite": 0,
+        "out": 362
+      }
+    },
+    {
+      "id": "round",
+      "proven": true,
+      "costUsd": 0.0071784,
+      "requests": 4,
+      "ended": "done",
+      "compact": true,
+      "tokens": {
+        "in": 1154,
+        "cacheRead": 6252,
+        "cacheWrite": 0,
+        "out": 362
+      }
+    },
+    {
+      "id": "evens",
+      "proven": true,
+      "costUsd": 0.011099,
+      "requests": 5,
+      "ended": "done",
+      "compact": false,
+      "tokens": {
+        "in": 2378,
+        "cacheRead": 7815,
+        "cacheWrite": 0,
+        "out": 478
+      }
+    },
+    {
+      "id": "evens",
+      "proven": true,
+      "costUsd": 0.011049,
+      "requests": 5,
+      "ended": "done",
+      "compact": true,
+      "tokens": {
+        "in": 2378,
+        "cacheRead": 7815,
+        "cacheWrite": 0,
+        "out": 473
+      }
+    },
+    {
+      "id": "invoice",
+      "proven": true,
+      "costUsd": 0.021324799999999998,
+      "requests": 8,
+      "ended": "done",
+      "compact": false,
+      "tokens": {
+        "in": 5252,
+        "cacheRead": 12504,
+        "cacheWrite": 0,
+        "out": 832
+      }
+    },
+    {
+      "id": "invoice",
+      "proven": true,
+      "costUsd": 0.0135204,
+      "requests": 4,
+      "ended": "done",
+      "compact": true,
+      "tokens": {
+        "in": 2915,
+        "cacheRead": 6252,
+        "cacheWrite": 0,
+        "out": 644
+      }
+    },
+    {
+      "id": "report",
+      "proven": true,
+      "costUsd": 0.012770400000000001,
+      "requests": 4,
+      "ended": "done",
+      "compact": false,
+      "tokens": {
+        "in": 2765,
+        "cacheRead": 6252,
+        "cacheWrite": 0,
+        "out": 599
+      }
+    },
+    {
+      "id": "report",
+      "proven": true,
+      "costUsd": 0.011406399999999999,
+      "requests": 4,
+      "ended": "done",
+      "compact": true,
+      "tokens": {
+        "in": 2493,
+        "cacheRead": 6252,
+        "cacheWrite": 0,
+        "out": 517
+      }
+    }
+  ]
+}

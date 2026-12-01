@@ -20,8 +20,10 @@ checks the website against these files before every deploy.
 Results go in `runs/` as JSON, with what they cost.
 - Token shortening (tokenReduce.ts): `cd runner && bun run scripts/measure-fixes.ts --spend --direct --compact both
   --max-usd 5 --out ../docs/metrics/runs/<date>-token-shortening.json`. 10 small fixes plus 2 longer ones, each run with
-  old tool outputs whole and shortened. Approved by the founder 2 Dec 2026 (up to $5). Not run yet: the test key in the
-  Keychain item companion-dev is no longer valid (2 Dec).
+  old tool outputs whole and shortened. Approved by the founder 2 Dec 2026 (up to $5). Run 2 Dec ($0.26): 24 of 24 proven, no proven
+  saving from shortening on fixes this small.
+- Ask checks (M133): `cd runner && bun run scripts/measure-asks.ts --spend --max-usd 1 --out ../docs/metrics/runs/<date>-asks.json`.
+  20 typical beginner asks: 9 of 20 checkable by the rules alone, 17 of 20 with the cheap model (2 Dec, about $0.016).
 - Older paid results: `docs/status/2026-11-10-real-run.md`, `docs/status/2026-11-11-memory-lab.md`, `evals/*/results/`.
 
 ## Real use on this Mac

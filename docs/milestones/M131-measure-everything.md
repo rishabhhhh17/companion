@@ -13,7 +13,7 @@ be true"). The numbers live in `docs/metrics/` (see its README); the website is 
 - The task log keeps each finished task's token counts and each check's time (`tasklog.ts measures()`), counts only, local.
 - `runner/scripts/measure-fixes.ts --spend --direct --compact both --max-usd N`: real fixes straight to Anthropic with the
   test key from the Keychain, each run with old tool outputs whole and shortened, plus two longer fixes where shortening
-  can matter. Approved up to $5; not run yet (the test key in companion-dev is no longer valid, 2 Dec).
+  can matter. Approved up to $5. Run 2 Dec 2026 ($0.26): 24 of 24 fixes proven, about $0.01 a fix on Sonnet 5.5. Shortening on vs off: $0.121 vs $0.135 and 24,520 vs 27,316 input tokens, but the gap is mostly one fix that took 8 steps one time and 4 the other; most fixes need 3 to 6 steps and shortening starts after 6. **No proven saving: the site must not claim one.** Result: `docs/metrics/runs/2026-12-02-token-shortening.json`.
 
 ## Found by measuring, and fixed
 - **A false proven.** The AI broke the code and rewrote the test file to always pass; the receipt said "Done and proven".
