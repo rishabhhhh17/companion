@@ -221,7 +221,7 @@ describe("the verdict", () => {
     const w = (p: ProofFact, e: string, u: boolean, c: number, more: Partial<Facts> = {}) => { const v = verdictOf(factsOf(p, e, u, c, more)); return [v.headline, v.line]; };
     expect(w("passed", "done", false, 2)).toEqual(["Fixed and proven", null]);
     expect(w("passed", "done", false, 0)).toEqual(["Checked, it passes", "Nothing needed changing."]);
-    expect(w("passed", "done", true, 2)).toEqual(["Undone", "The fix is gone, so the problem is back."]);
+    expect(w("passed", "done", true, 2)).toEqual(["Undone", "The checked change is gone. Your project is back as it was before this task."]);
     expect(w("none", "done", true, 2)).toEqual(["Undone", "Your project is back as it was before this task."]);
     expect(w("failed", "needsYou", false, 2)).toEqual(["Waiting for your answer", "A check failed, and it needs something only you can give."]);
     expect(w("none", "needsYou", false, 0)).toEqual(["Waiting for your answer", null]);
@@ -243,7 +243,7 @@ describe("the verdict", () => {
     expect(w("none", "done", false, 2)).toEqual(["Changed, not proven", "There was no check to run on it."]);
     expect(w("none", "done", false, 0)).toEqual(["Nothing was changed", null]);
     // say: headline and line as one sentence.
-    expect(verdictOf(factsOf("passed", "done", true, 2)).say).toBe("Undone. The fix is gone, so the problem is back.");
+    expect(verdictOf(factsOf("passed", "done", true, 2)).say).toBe("Undone. The checked change is gone. Your project is back as it was before this task.");
     expect(verdictOf(factsOf("passed", "done", false, 2)).say).toBe("Fixed and proven.");
   });
 

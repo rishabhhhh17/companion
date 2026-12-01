@@ -287,7 +287,7 @@ describe("M45: the notch card after a result tells the truth", () => {
     const [c] = islandJobs(undone(finished()));
     expect(c.tone).toBe("plain");
     expect(c.state).toBe("idle");
-    expect(c.sub).toBe("Undone. The fix is gone, so the problem is back.");
+    expect(c.sub).toBe("Undone. The checked change is gone. Your project is back as it was before this task.");
   });
   test("Undo never drops a card by itself (M46): the proven key goes, nothing new comes", () => {
     const m = finished();

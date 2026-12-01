@@ -2,6 +2,11 @@
 
 What changed, in plain words. Newest first. Written so it can be posted while building in public.
 
+## Simulated testers walk every feature: 2 Dec 2026
+
+- **Every feature now has a simulated person walking it.** Six personas (a Lovable beginner, a team lead, a careful person in Settings, and three unlucky ones) use the real engine with a stand in AI, on made up projects, and the tests read what the person would see. A new feature cannot ship without one: a test fails when any of the engine's 108 commands has no journey.
+- **Undo says what really happened.** After undoing a checked task, the receipt used to say "The fix is gone, so the problem is back", even when you had asked for something new. It now says "The checked change is gone. Your project is back as it was before this task."
+
 ## The check opens the pages your change reaches: 2 Dec 2026
 
 - **A change to a shared file is checked where it lands.** When your AI tool changes a file other pages use, like a cart or database file, Squibby follows the imports and opens up to 3 of those pages in the hidden browser too, not only the home page. If one of them breaks, the check fails and names the page, for example "At /checkout, a page this change reaches: ...".

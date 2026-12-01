@@ -514,7 +514,8 @@ export const S = {
     error: "Something went wrong",
     errorLine: "It stopped before it finished. Nothing was checked.",
     undone: "Undone",
-    undoneFix: "The fix is gone, so the problem is back.",
+    // M129 (simulated testers): "the problem is back" was said for every checked task, also a new page someone asked for.
+    undoneFix: "The checked change is gone. Your project is back as it was before this task.",
     undoneOther: "Your project is back as it was before this task.",
     back: "The fix is back",
     // QA1: a task that never passed brought back is its changes, never "the fix".
