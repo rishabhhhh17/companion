@@ -6,7 +6,7 @@ import { DIRECTORY, DurableStore, OWNER, type NamespaceLike } from "../src/store
 import { deletedKey, type DeletedLine } from "../src/deleted.ts";
 import { checkNonce, makeNonce } from "../src/nonce.ts";
 import { newToken } from "../src/tokens.ts";
-import { FakeNamespace } from "./fake-do.ts";
+import { FakeNamespace, besideTomb } from "./fake-do.ts";
 
 const NOW = Date.UTC(2026, 10, 19, 9, 0, 0);
 const SECRET = "founder-test-user-id-secret-0123456789abcdef";
@@ -60,10 +60,25 @@ function gated(fake: FakeNamespace, keys: string[]) {
 }
 const tick = () => new Promise((r) => setTimeout(r, 5));
 
+/** Nobody is in the owner: no email and no token (a pending sign in does not count). */
+function nobodyIn(fake: FakeNamespace) {
+  const data = fake.storageOf(OWNER(OWNER_ID))?.data;
+  return !data || (!data.has("email") && ((data.get("tokens") as unknown[] | undefined) ?? []).length === 0);
+}
+async function expectGone(fake: FakeNamespace, plain: DurableStore, key: string) {
+  const line = fake.storageOf(DIRECTORY)!.data.get(`del:${key}`) as DeletedLine;
+  expect(line).toBeDefined();
+  expect(await plain.isDeletedOwner(OWNER_ID, key, NOW + 1)).toBe(true);
+  expect(besideTomb(fake.storageOf(OWNER(OWNER_ID)))).toEqual([]);
+  expect(await plain.listOwnerIds()).toEqual([]);
+  expect((await plain.ownerPage({ limit: 10 })).owners).not.toContain(OWNER_ID);
+}
+
 /** Close F4 round 2 (a), from the re-attack: `k` replays of one old ID token (nonce n1), each read no line and held at
- *  owner.signIn. Each flips the owner twice (owner.signIn writes, owner.lateLine empties) between the delete's reads, so every
- *  read the delete makes disagrees with its change. The delete's last add is held until the last replay has been refused and
- *  has settled the list to empty. With a fixed number of tries (it was 5) three replays used them up and left the id listed. */
+ *  owner.signIn. One is let through at each of the delete's owner reads while it settles the list. Close round 2: each used to
+ *  flip the owner present (owner.signIn wrote its token) and back (owner.lateLine emptied it), and with a fixed number of tries
+ *  (it was 5) three replays used them up and left the id listed. Final round: a replay onto the wiped owner is kept only as
+ *  pending, so the owner never looks present to the delete, which takes it off the list; each replay is then refused. */
 async function flipsDuringSettle(k: number) {
   const fake = new FakeNamespace(), plain = new DurableStore(fake, () => NOW);
   const key = await deletedKey(OWNER_ID, SECRET);
@@ -78,48 +93,38 @@ async function flipsDuringSettle(k: number) {
   }));
   const sd = stepper(fake, ["owner.present", "dir.addOwner", "dir.removeOwner"]);
   const d = new DurableStore(sd.ns, () => NOW).deleteAccount(OWNER_ID, { key, now: NOW, hash: t1.hash });
-  const next = async (op: string) => { const c = await sd.step(); expect(c.op).toBe(op); return c; };
-  const present = async () => fake.storageOf(OWNER(OWNER_ID))!.data.size > 0;
-  for (let i = 0; i < k; i++) {
-    // The replay writes onto the wiped owner, the delete reads "present" and adds.
-    let c = await next("owner.present");
-    reps[i].h.at("owner.signIn").release(); await reps[i].h.at("owner.lateLine").atGate; expect(await present()).toBe(true);
-    c.go();
-    const add = await next("dir.addOwner");
-    if (i === k - 1) {
-      // The last replay is refused, empties the owner and settles the list (empty) before the delete's add lands.
-      reps[i].h.at("owner.lateLine").release(); expect(await reps[i].p).toBe(false);
-      expect(await plain.listOwnerIds()).toEqual([]);
-      add.go();
-      break;
-    }
-    add.go();
-    // The replay is refused and settles; the delete reads "not present" and removes.
-    c = await next("owner.present");
-    reps[i].h.at("owner.lateLine").release(); expect(await reps[i].p).toBe(false);
-    c.go(); (await next("dir.removeOwner")).go();
-  }
-  // Whatever the delete still does is let through, one step at a time.
-  let done = false;
+  let i = 0, done = false;
+  const ops: string[] = [];
   const out = d.then((r) => { done = true; return r; });
-  while (!done) { const s = await Promise.race([sd.step(), out.then(() => null)]); if (s) s.go(); }
+  while (!done) {
+    const st = await Promise.race([sd.step(), out.then(() => null)]);
+    if (!st) break;
+    ops.push(st.op);
+    if (st.op === "owner.present" && i < k) {
+      // The replay writes onto the wiped owner just before the delete reads it: nobody is in it.
+      reps[i].h.at("owner.signIn").release(); await reps[i].h.at("owner.lateLine").atGate;
+      expect(nobodyIn(fake)).toBe(true);
+      i++;
+    }
+    st.go();
+  }
   expect((await out).ok).toBe(true);
-  const line = fake.storageOf(DIRECTORY)!.data.get(`del:${key}`) as DeletedLine;
-  expect(line).toBeDefined();
-  expect(await plain.isDeletedOwner(OWNER_ID, key, NOW + 1)).toBe(true);
-  expect(fake.storageOf(OWNER(OWNER_ID))!.data.size).toBe(0);
-  expect(await plain.listOwnerIds()).toEqual([]);
-  expect((await plain.ownerPage({ limit: 10 })).owners).not.toContain(OWNER_ID);
+  expect(ops).not.toContain("dir.addOwner");
+  // The rest go after the delete: the first finds n1 kept as used by the one before it (or is pending, then refused).
+  for (; i < k; i++) { reps[i].h.at("owner.signIn").release(); await Promise.race([reps[i].h.at("owner.lateLine").atGate, reps[i].p]); }
+  for (const r of reps) r.h.at("owner.lateLine").release();
+  for (const r of reps) expect(await r.p).toBe(false);
+  await expectGone(fake, plain, key);
 }
 
-test("close F4 round 2 (a): three replays flipping the owner during the delete's settle never leave the deleted Google id listed", async () => {
+test("close F4 round 2 (a): three replays during the delete's settle never leave the deleted Google id listed", async () => {
   await flipsDuringSettle(3);
 });
 test("close F4 round 2 (a): eight replays, more than any fixed number of tries, still leave nothing listed", async () => {
   await flipsDuringSettle(8);
 });
 
-test("close F4 round 2 (b): six flips from three different nonces during the delete's settle never leave the deleted Google id listed", async () => {
+test("close F4 round 2 (b): replays of three different nonces during the delete's settle never leave the deleted Google id listed", async () => {
   const fake = new FakeNamespace(), plain = new DurableStore(fake, () => NOW);
   const key = await deletedKey(OWNER_ID, SECRET);
   // Three sign ins before the delete, each with its own nonce: their ID tokens are the ones replayed.
@@ -134,29 +139,19 @@ test("close F4 round 2 (b): six flips from three different nonces during the del
     await r.at("owner.signIn#1").reached;                // read no line yet, held before writing
     return { p };
   }))).map((x) => x.p);
-  const X = gated(fake, ["owner.present#1", "owner.present#2", "owner.present#3", "owner.present#4", "owner.present#5", "dir.addOwner#3"]);
+  const X = gated(fake, ["owner.present#1", "owner.present#2"]);
   const d = new DurableStore(X.ns, () => NOW).deleteAccount(OWNER_ID, { key, now: NOW, hash: t1.hash });
   const replay = async (i: number, part: "owner.signIn#1" | "owner.lateLine#1") => { R[i].at(part).release(); await R[i].at(part).done; };
-
   await X.at("owner.present#1").reached;                // line written, owner wiped
-  await replay(0, "owner.signIn#1"); await R[0].at("owner.lateLine#1").reached;     // present: true
-  X.at("owner.present#1").release(); await X.at("owner.present#2").reached;         // X read true, added
-  await replay(0, "owner.lateLine#1"); expect(await replays[0]).toBe(false);         // present: false, R1 settled
-  X.at("owner.present#2").release(); await X.at("owner.present#3").reached;         // mismatch, X removed
-  await replay(1, "owner.signIn#1"); await R[1].at("owner.lateLine#1").reached;     // present: true
-  X.at("owner.present#3").release(); await X.at("owner.present#4").reached;         // mismatch, X added
-  await replay(1, "owner.lateLine#1"); expect(await replays[1]).toBe(false);         // present: false, R2 settled
-  X.at("owner.present#4").release(); await X.at("owner.present#5").reached;         // mismatch, X removed
-  await replay(2, "owner.signIn#1"); await R[2].at("owner.lateLine#1").reached;     // present: true
-  X.at("owner.present#5").release(); await X.at("dir.addOwner#3").reached;          // mismatch, X's 5th write (add) held
-  await replay(2, "owner.lateLine#1"); expect(await replays[2]).toBe(false);         // present: false, R3 settled (list empty)
-  expect(await plain.listOwnerIds()).toEqual([]);
-  X.at("dir.addOwner#3").release();                     // stale add lands; X re-reads false and corrects it
+  await replay(0, "owner.signIn#1"); await R[0].at("owner.lateLine#1").reached;     // pending: nobody in the owner
+  expect(nobodyIn(fake)).toBe(true);
+  X.at("owner.present#1").release(); await X.at("owner.present#2").reached;         // X read false (and cleared), removed
+  await replay(0, "owner.lateLine#1"); expect(await replays[0]).toBe(false);
+  await replay(1, "owner.signIn#1"); await R[1].at("owner.lateLine#1").reached;
+  expect(nobodyIn(fake)).toBe(true);
+  X.at("owner.present#2").release();                    // X read false again: settled
   expect((await d).ok).toBe(true);
-
-  const line = fake.storageOf(DIRECTORY)!.data.get(`del:${key}`) as DeletedLine;
-  expect(line).toBeDefined();
-  expect(await plain.isDeletedOwner(OWNER_ID, key, NOW + 1)).toBe(true);
-  expect(fake.storageOf(OWNER(OWNER_ID))!.data.size).toBe(0);
-  expect(await plain.listOwnerIds()).toEqual([]);
+  await replay(1, "owner.lateLine#1"); expect(await replays[1]).toBe(false);
+  await replay(2, "owner.signIn#1"); await replay(2, "owner.lateLine#1"); expect(await replays[2]).toBe(false);
+  await expectGone(fake, plain, key);
 });

@@ -9,7 +9,7 @@ import { DIRECTORY, DurableStore, OWNER, type NamespaceLike } from "../src/store
 import { deletedKey, type DeletedLine } from "../src/deleted.ts";
 import { checkNonce, makeNonce } from "../src/nonce.ts";
 import { newToken } from "../src/tokens.ts";
-import { FakeNamespace } from "./fake-do.ts";
+import { FakeNamespace, besideTomb } from "./fake-do.ts";
 
 const NOW = Date.UTC(2026, 10, 19, 9, 0, 0);
 const SECRET = "founder-test-user-id-secret-0123456789abcdef";
@@ -43,7 +43,7 @@ async function expectGone(fake: FakeNamespace, plain: DurableStore, key: string)
   const line = fake.storageOf(DIRECTORY)!.data.get(`del:${key}`) as DeletedLine;
   expect(line).toBeDefined();                            // the line itself stays
   expect(await plain.isDeletedOwner(OWNER_ID, key, NOW + 1)).toBe(true);
-  expect(fake.storageOf(OWNER(OWNER_ID))!.data.size).toBe(0);
+  expect(besideTomb(fake.storageOf(OWNER(OWNER_ID)))).toEqual([]);
   expect(await plain.listOwnerIds()).toEqual([]);        // and no Google id is kept on the list
 }
 
@@ -58,15 +58,17 @@ test("F4 r3: a replayed nonce landing between the wipe and the delete's listing 
   hs.at("owner.signIn").release();                       // the replay writes onto the wiped owner
   await hs.at("owner.lateLine").atGate;                  // and reads the delete's line, holding n1
   hd.at("owner.present").release();
-  expect((await d).ok).toBe(true);                       // the delete saw the owner present and kept it listed
+  expect((await d).ok).toBe(true);                       // the delete found nobody in the owner (the replay is pending)
   hs.at("owner.lateLine").release();
   expect(await s).toBe(false);                           // the replay is refused
   await expectGone(fake, plain, key);
 });
 
-test("F4 r3: the delete's listing add landing after the refused replay cleaned up leaves no Google id listed", async () => {
+test("F4 r3: a replay landing on the wiped owner never makes the delete list it again", async () => {
+  // Re-attack round 3 held the delete's add (it read "present" from the replay's write) until the refused replay had settled
+  // the list. Final round: the replay onto the wiped owner is only pending, so the delete reads "not present" and removes.
   const { fake, plain, key, t1, n1 } = await setup();
-  const hs = heldAt(fake, ["owner.signIn", "owner.lateLine"]), hd = heldAt(fake, ["owner.present", "dir.addOwner"]);
+  const hs = heldAt(fake, ["owner.signIn", "owner.lateLine"]), hd = heldAt(fake, ["owner.present", "dir.removeOwner"]);
   const sStore = new DurableStore(hs.ns, () => NOW), dStore = new DurableStore(hd.ns, () => NOW);
   const s = sStore.signIn((await newToken()).hash, FREE, { email: "a@x", nonceId: n1.id, nonceUntil: n1.until, now: NOW, deletedKey: key });
   await hs.at("owner.signIn").atGate;
@@ -74,11 +76,11 @@ test("F4 r3: the delete's listing add landing after the refused replay cleaned u
   await hd.at("owner.present").atGate;
   hs.at("owner.signIn").release();
   await hs.at("owner.lateLine").atGate;
-  hd.at("owner.present").release();                      // the delete reads "present" (the replay's write)
-  await hd.at("dir.addOwner").atGate;                    // and is held before it lists the owner
+  hd.at("owner.present").release();                      // the delete reads "not present": the replay is only pending
+  await hd.at("dir.removeOwner").atGate;                 // and is held before it takes the owner off the list
   hs.at("owner.lateLine").release();
-  expect(await s).toBe(false);                           // the replay is refused, empties the owner and settles the list
-  hd.at("dir.addOwner").release();                       // now the delete's stale add lands
+  expect(await s).toBe(false);                           // the replay is refused
+  hd.at("dir.removeOwner").release();
   expect((await d).ok).toBe(true);
   await expectGone(fake, plain, key);
 });
@@ -106,6 +108,6 @@ test("F4 r3: a token issued without Google racing a delete leaves no Google id l
   expect(await plain.listOwnerIds()).toEqual([]);
   ha.at("token.set").release();
   await a;
-  expect(fake.storageOf(OWNER(OWNER_ID))!.data.size).toBe(0);
+  expect(besideTomb(fake.storageOf(OWNER(OWNER_ID)))).toEqual([]);
   expect(await plain.listOwnerIds()).toEqual([]);        // the late add does not put the wiped owner back
 });

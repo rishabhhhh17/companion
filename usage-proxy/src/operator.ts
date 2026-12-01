@@ -65,5 +65,9 @@ export async function runOperator(argv: string[], env: Record<string, string | u
   if (already) return { code: 0, lines: [...lines, "This owner is already suspended. Nothing was changed."] };
   if (!apply) return { code: 0, lines: [...lines, "Dry run: would revoke every token of this owner and block new ones. Run again with --apply to do it."] };
   const r = await store.suspendOwner(ownerId, { at: now(), caseId });
+  // Audit run 2, finding 4, final round: the person deleted their account after the owner was found above. Tombstone round:
+  // the store refuses in the same step as the suspend, however long ago the delete was.
+  if (r.gone) return { code: 1, lines: [...lines, "This owner's account was deleted, so there is nobody to suspend. Nothing was changed."] };
+  if (r.alreadySuspended) return { code: 0, lines: [...lines, "This owner is already suspended. Nothing was changed."] };
   return { code: 0, lines: [...lines, `Suspended. ${r.tokensRevoked} ${r.tokensRevoked === 1 ? "token was" : "tokens were"} revoked, and no new token can be issued until you restore this owner.`] };
 }

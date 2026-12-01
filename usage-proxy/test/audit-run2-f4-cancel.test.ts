@@ -15,7 +15,7 @@ import { ACCOUNT_DELETE_PATH, GOOGLE_SIGNIN_PATH, NONCE_PATH } from "../src/acco
 import { DurableStore, OWNER, TOKEN, type NamespaceLike } from "../src/store-do.ts";
 import { deletedKey } from "../src/deleted.ts";
 import { hashToken } from "../src/tokens.ts";
-import { FakeNamespace } from "./fake-do.ts";
+import { FakeNamespace, besideTomb } from "./fake-do.ts";
 import { handle as handleWorker, type Env } from "../src/worker.ts";
 import { issueToken } from "../src/accounts.ts";
 import { signDodoForTest } from "../src/dodo.ts";
@@ -90,7 +90,7 @@ test("finding 4 cancel: a replayed old ID token stopped after owner.signIn canno
   rep.release();
   await replay;
   await rep.settled();
-  expect(fake.storageOf(OWNER(OWNER_ID))?.data.size ?? 0).toBe(0);
+  expect(besideTomb(fake.storageOf(OWNER(OWNER_ID)))).toEqual([]);
   expect(await plain.isDeletedOwner(OWNER_ID, key, NOW + 1)).toBe(true);
   expect(await plain.listOwnerIds()).toEqual([]);
   expect(JSON.stringify(fake.dump())).not.toContain("victim@example.com");

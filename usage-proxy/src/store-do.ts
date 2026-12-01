@@ -12,7 +12,7 @@
 // Durable Object API it uses, so the tests run it on a fake of that API (test/fake-do.ts) with Bun alone.
 import { TEAM_OPS } from "./teams.ts";
 import { budgetCheck, dayKey, fitHold, MINUTE_MS, monthKey, type Plan, type Spent } from "./plans.ts";
-import { bestPlan, carriedFor, mergeCarry, chargeableSub, countsNow, keptSub, liveSubCount, shownPlan, usageSummary, type Account, type Billing, type Carry, type Deleted, type DodoMode, type FinishAsk, type OwnerPage, type OwnerUsage, type RefundNeeded, type Release, type ReportCredit, type ReportRemoved, type ReportUse, type SignIn, type StartAsk, type Started, type Store, type Sub, type SubChange, type SuspensionRecord, type UsageRecord, type User, type OwnerPlan } from "./store.ts";
+import { bestPlan, carriedFor, mergeCarry, chargeableSub, countsNow, keptSub, liveSubCount, shownPlan, usageSummary, type Account, type Billing, type Carry, type Deleted, type DodoMode, type FinishAsk, type OwnerPage, type OwnerUsage, type RefundNeeded, type Release, type ReportCredit, type ReportRemoved, type ReportUse, type SignIn, type StartAsk, type Started, type Store, type Sub, type SubChange, type SuspensionRecord, type UsageRecord, type User, type OwnerPlan, type RefusedEvent } from "./store.ts";
 import type { DodoLedger, LinkBook } from "./dodo.ts";
 import { LINK_DAYS, type LinkStore } from "./receipt-links.ts";
 import { DELETED_PREFIX, deletedLineLive, deletedUntil, isDeletedMarker, mergeDeletedLines, type DeletedLine } from "./deleted.ts";
@@ -135,9 +135,49 @@ const without = (list: Lease[], id: string | undefined) => {
   return i < 0 ? list : [...list.slice(0, i), ...list.slice(i + 1)];
 };
 
-/** Is anyone here (an email or a token)? A deleted account's object holds nothing. */
+/** Is anyone here (an email or a token)? A deleted account's object holds only its tombstone. */
 async function present(s: StorageLike): Promise<boolean> { return (await s.get("email")) !== undefined || (await ownerTokens(s)).length > 0; }
+/** Audit run 2, finding 4, tombstone round: the key a finished delete leaves in the owner object, in the same call as the wipe.
+ *  It holds only when (`at`) and each subscription's newest event time (fix round 3), never a name, an email, a customer or
+ *  the owner's id, and it is never removed: a deleted line goes at its `until`, so a
+ *  check that read only the line stopped finding the owner deleted weeks later. A Durable Object runs one call at a time, so a
+ *  write that checks the tombstone in its own call can never lose to a delete. */
+export const TOMB = "tomb";
+/** `subs` (fix round 3): each subscription's newest event time when the account was deleted, by subscription id, and nothing
+ *  else of the subscription. The wipe took them with it, so after a fresh sign in an older Dodo event for a subscription
+ *  cancelled before the delete was no longer stale. owner.applySub and owner.lastAt read them. */
+type Tomb = { at: number; subs?: [string, number][]; planAt?: number };
+/** Fix round 4: `planAt` is the owner's plan time (the order of events with no subscription id) when the account was deleted,
+ *  or of one refused since. The wipe took it with it, so after a fresh sign in an older unscoped event applied. */
+/** The newest time this owner's tombstone keeps for one subscription, if any. */
+async function tombSubAt(s: StorageLike, subId: string): Promise<number | undefined> { return (await s.get<Tomb>(TOMB))?.subs?.find(([id]) => id === subId)?.[1]; }
+/** Fix round 4: a subscription event refused because the owner is deleted still tells us Dodo's order. Its time goes on the
+ *  tombstone, in the call that refuses it, so an older event for that subscription stays stale after a fresh sign in. Only
+ *  the time, by subscription id, as the delete keeps it. Nothing is written for an owner with no tombstone. */
+async function raiseTombSub(s: StorageLike, subId: string | null, at: number): Promise<void> {
+  const t = await s.get<Tomb>(TOMB);
+  if (!t || !Number.isFinite(at)) return;
+  if (subId === null) {   // an event with no subscription id: ordered by the plan time
+    if ((t.planAt ?? -Infinity) >= at) return;
+    await s.put({ [TOMB]: { ...t, planAt: at } satisfies Tomb });
+    return;
+  }
+  const kept = new Map(t.subs ?? []);
+  if ((kept.get(subId) ?? -Infinity) >= at) return;
+  kept.set(subId, at);
+  await s.put({ [TOMB]: { ...t, subs: [...kept] } satisfies Tomb });
+}
+/** Deleted: the tombstone is here and nobody is signed in. A fresh sign in brings the account back (M116 section 8: the
+ *  deleted line carries the month's spend onto it); the tombstone stays, so the owner counts as deleted again the moment that
+ *  sign in is taken back. Every call that writes to an owner, other than a sign in's own steps, asks this first, in the same
+ *  call, and writes nothing when it is true. */
+async function tombed(s: StorageLike): Promise<boolean> { return (await s.get<Tomb>(TOMB)) !== undefined && !(await present(s)); }
+/** Close round 3: an owner with no email and no token holds nothing else either (a delete's promise), but its tombstone. */
+async function clearIfAbsent(s: StorageLike): Promise<void> { const keys = (await allKeys(s)).filter((k) => k !== TOMB); if (keys.length) await deleteAll(s, keys); }
 async function ownerTokens(s: StorageLike): Promise<[string, Tok][]> { return (await s.get<[string, Tok][]>("tokens")) ?? []; }
+/** Final round: a sign in onto an owner with nobody in it, before its second read of the deleted line (owner.signIn). */
+type Pending = [hash: string, tok: Tok, email: string];
+async function pendingOf(s: StorageLike): Promise<Pending[]> { return (await s.get<Pending[]>("pending")) ?? []; }
 async function liveOf(s: StorageLike): Promise<Live> {
   const l = await s.get<Live>("live");
   return { running: l?.running ?? [], holds: l?.holds ?? [], seq: l?.seq ?? 0, ...(l?.prunedOn ? { prunedOn: l.prunedOn } : {}), ...(l?.recent ? { recent: l.recent } : {}) };
@@ -296,7 +336,9 @@ const OPS: Record<string, Op> = {
   ...TEAM_OPS,
   // ---- owner:<id> ----
   // Returns the hashes dropped past MAX_TOKENS_KEPT, so their token objects can be cleared too.
+  // Tombstone round: an operator's token for a deleted owner is refused (only a Google sign in brings an account back).
   "owner.addToken": async (s, a: { hash: string; tok: Tok }) => {
+    if (await tombed(s)) return { deleted: true };
     const { list, dropped } = withToken(await ownerTokens(s), a.hash, a.tok);
     await s.put({ tokens: list });
     return dropped;
@@ -305,31 +347,59 @@ const OPS: Record<string, Op> = {
   // are kept only until they would have run out anyway.
   // M116 step 5: coming back after a delete (`line`, the kept deleted line): its nonces stay used, and its day and month spend
   // is carried over onto an owner that has booked nothing yet (carryWith: the larger amounts stay, so twice changes nothing).
+  // Audit run 2, finding 4, final round: onto an owner with nobody in it (no email, no token), the token and email are kept
+  // as pending, not yet as the owner's. Such an owner is new, or was wiped by a delete whose line this sign in may not have
+  // read yet, and a wipe takes the used nonces with it, so a replayed old ID token passes the check above. Its token used to
+  // make the wiped owner look present until owner.lateLine refused it, and a Dodo webhook checking the owner in that moment
+  // took it for an account that came back: its subscription was answered "applied", then lost with the replay's refusal.
+  // Pending, nobody is present, so any check in between finds the owner deleted (and clears it, the pending sign in too).
+  // owner.lateLine makes the pending sign in the owner's only after the deleted line was read again.
   "owner.signIn": async (s, a: { hash: string; tok: Tok; email: string; nonce: { id: string; until: number }; now: number; line?: DeletedLine }) => {
     const kept = ((await s.get<[string, number][]>("nonces")) ?? []).filter(([, until]) => until >= a.now);
     const nonces = [...kept, ...(a.line?.nonces ?? []).filter(([id, until]) => until >= a.now && !kept.some(([k]) => k === id))];
     if (nonces.some(([id]) => id === a.nonce.id)) return { used: true, dropped: [] };
-    const { list, dropped } = withToken(await ownerTokens(s), a.hash, a.tok);
     const carry = a.line ? await carryWith(s, a.line) : {};
-    await s.put({ tokens: list, email: a.email, nonces: [...nonces, [a.nonce.id, a.nonce.until]], ...carry });
+    const used = [...nonces, [a.nonce.id, a.nonce.until]];
+    if (!(await present(s))) {
+      const pending = [...(await pendingOf(s)).filter(([h]) => h !== a.hash), [a.hash, a.tok, a.email] as Pending].slice(-MAX_TOKENS_KEPT);
+      await s.put({ pending, nonces: used, ...carry });
+      return { used: false, dropped: [], pending: true };
+    }
+    const { list, dropped } = withToken(await ownerTokens(s), a.hash, a.tok);
+    await s.put({ tokens: list, email: a.email, nonces: used, ...carry });
     return { used: false, dropped };
   },
-  // Audit run 2, finding 4: a deleted line that appeared while owner.signIn ran (a delete in between). If it holds this sign
-  // in's nonce, the sign in is refused: its token comes off, and when no token is left the object is emptied again, as the
-  // delete left it (the line keeps the nonces). Otherwise its nonces are kept as used and its spend carried (re-attack round 1:
-  // merged into a carry already taken from an older line, so a newer line's higher spend is never lost).
-  "owner.lateLine": async (s, a: { hash: string; nonceId: string; now: number; line: DeletedLine }) => {
-    const theirs = a.line.nonces.filter(([, until]) => until >= a.now);
+  // Audit run 2, finding 4: the sign in's second step, after the deleted line was read again. `line`: a deleted line that
+  // appeared while owner.signIn ran (a delete in between), when there is one. `pending`: owner.signIn kept this sign in as
+  // pending (the owner had nobody in it).
+  // A line that holds this sign in's nonce refuses it. Final round: only what this sign in wrote comes off (its pending entry,
+  // or its token), never the rest of the owner. Emptying the whole owner used to lose spend booked after a delete that was
+  // then refused (the line counts spend only up to when it was written), and billing a webhook wrote after a wipe. A pending
+  // owner left with nobody in it is cleared: it was wiped before this sign in, and a check after any write on it finds it so.
+  // Otherwise the line's nonces are kept as used and its spend carried (re-attack round 1: merged into a carry already taken
+  // from an older line), and a pending sign in becomes the owner's.
+  // Close round 3: a sign in whose token (or pending entry) is gone was wiped by a delete; it is refused, and nothing is
+  // written onto the owner the delete emptied (any stray key is cleared), so a deleted owner's object stays empty.
+  "owner.lateLine": async (s, a: { hash: string; nonceId: string; now: number; line?: DeletedLine; pending?: boolean }) => {
+    const pend = await pendingOf(s), mine = a.pending ? pend.find(([h]) => h === a.hash) : undefined;
+    const ownsToken = !a.pending && (await ownerTokens(s)).some(([h]) => h === a.hash);
+    if (!mine && !ownsToken) { if (!(await present(s))) await clearIfAbsent(s); return { used: true, dropped: [] }; }
+    const rest = pend.filter(([h]) => h !== a.hash);
+    const restPending = async () => { if (rest.length) await s.put({ pending: rest }); else await s.delete(["pending"]); };
+    const theirs = (a.line?.nonces ?? []).filter(([, until]) => until >= a.now);
     if (theirs.some(([id]) => id === a.nonceId)) {
-      const left = (await ownerTokens(s)).filter(([h]) => h !== a.hash);
-      if (left.length === 0) await deleteAll(s, await allKeys(s));
-      else await s.put({ tokens: left });
-      return { used: true };
+      if (mine) { await restPending(); if (!(await present(s))) await clearIfAbsent(s); }
+      else await s.put({ tokens: (await ownerTokens(s)).filter(([h]) => h !== a.hash) });
+      return { used: true, dropped: [] };
     }
     const kept = ((await s.get<[string, number][]>("nonces")) ?? []).filter(([, until]) => until >= a.now);
     const nonces = [...kept, ...theirs.filter(([id]) => !kept.some(([k]) => k === id))];
-    await s.put({ nonces, ...(await carryWith(s, a.line)) });
-    return { used: false };
+    const carry = a.line ? await carryWith(s, a.line) : {};
+    if (!mine) { await s.put({ nonces, ...carry }); return { used: false, dropped: [] }; }
+    const { list, dropped } = withToken(await ownerTokens(s), a.hash, mine[1]);
+    await restPending();
+    await s.put({ nonces, ...carry, tokens: list, email: mine[2] });
+    return { used: false, dropped };
   },
   // M116 step 5: is anyone here (an email or a token)? A deleted account's object holds nothing.
   // Audit run 2, finding 4 (re-attack): does this owner still hold this token? A delete's wipe takes every token off.
@@ -365,9 +435,24 @@ const OPS: Record<string, Op> = {
     return true;
   },
   "owner.holdsToken": async (s, a: { hash: string }) => (await ownerTokens(s)).some(([h]) => h === a.hash),
-  "owner.present": async (s) => present(s),
+  // Close round 3: an owner found not present is cleared of any key left on it. This runs in the owner list's settle (after a
+  // sign in, an add or a delete for this owner) and in isDeletedOwner (once a deleted line is kept), so an owner not present
+  // there was wiped, and whatever a late step left on it goes.
+  "owner.present": async (s) => { if (await present(s)) return true; await clearIfAbsent(s); return false; },
+  // Tombstone round: is this owner deleted, as of this call? The tombstone, or (for an owner wiped before tombstones were
+  // written) the deleted line the caller read, and nobody signed in. An owner found deleted is cleared of any stray key.
+  // Fix round 4: `refused`, the subscription event this check is for. When the owner is found deleted, its time goes on the
+  // tombstone in this same call, so no fresh sign in can come between the refusal and the time it keeps.
+  "owner.deleted": async (s, a: { line?: boolean; refused?: { subId: string | null; at: number } }) => {
+    if (await present(s)) return false;
+    if ((await s.get<Tomb>(TOMB)) === undefined && !a.line) return false;
+    await clearIfAbsent(s);
+    if (a.refused) await raiseTombSub(s, a.refused.subId, a.refused.at);
+    return true;
+  },
   // M116 step 5, POST /v1/report/use: the oldest unused credit, in one step.
   "owner.useReport": async (s, a: { now: number; useId?: string; liveNow?: boolean }): Promise<ReportUse> => {
+    if (await tombed(s)) return { ok: false };
     const b = await billingRec(s), spendable = (c: ReportCredit) => c.state === "unused" && countsNow(c, a.liveNow === true);
     const unused = () => b.reports.filter(([, c]) => spendable(c)).length;
     // Audit run 2, finding 5 (re-attack round 2): a retry key answers yes again only for a credit that counts now. Once Dodo is
@@ -400,7 +485,14 @@ const OPS: Record<string, Op> = {
     const customerIds = [...new Set([b.customerId, ...b.subs.map(([, x]) => x.customerId)].filter((x): x is string => !!x))];
     const paymentIds = b.reports.map(([id]) => id);
     const teamIds = (await s.get<string[]>("teams")) ?? [], linkIds = ((await s.get<Links>("links"))?.ids ?? []).map(([id]) => id);
-    await deleteAll(s, await allKeys(s));
+    // Tombstone round: everything goes but the tombstone, which is written (or moved to this delete's time) in this same call.
+    // Fix round 3: the tombstone keeps each subscription's newest event time, merged with what an earlier delete kept.
+    const was = await s.get<Tomb>(TOMB), kept = new Map(was?.subs ?? []);
+    for (const [id, x] of b.subs) kept.set(id, Math.max(x.at, kept.get(id) ?? 0));
+    // Fix round 4: the plan time too (events with no subscription id are ordered by it), merged with what an earlier delete kept.
+    const planTimes = [was?.planAt, await s.get<number>("planAt")].filter((x): x is number => typeof x === "number");
+    await deleteAll(s, (await allKeys(s)).filter((k) => k !== TOMB));
+    await s.put({ [TOMB]: { at: a.now, ...(kept.size ? { subs: [...kept] } : {}), ...(planTimes.length ? { planAt: Math.max(...planTimes) } : {}) } satisfies Tomb });
     return { ok: true, line, hashes, customerIds, paymentIds, teamIds, linkIds };
   },
   // M116 step 5, the operator's `usage`: reads only.
@@ -421,12 +513,14 @@ const OPS: Record<string, Op> = {
     return { user, spent: await spentNow(s, a.now), email: (await s.get<string>("email")) ?? null };
   },
   "owner.dropToken": async (s, a: { hash: string }) => {
+    if (await tombed(s)) return false;
     const list = await ownerTokens(s), kept = list.filter(([h]) => h !== a.hash);
     if (kept.length === list.length) return false;
     await s.put({ tokens: kept });
     return true;
   },
   "owner.dropAll": async (s) => {
+    if (await tombed(s)) return { hashes: [], stopped: 0 };
     const list = await ownerTokens(s);
     if (list.length) await s.delete(["tokens"]);
     return { hashes: list.map(([h]) => h), stopped: list.filter(([, t]) => t.status !== "revoked").length };
@@ -449,37 +543,55 @@ const OPS: Record<string, Op> = {
     return plan;
   },
   "owner.isSuspended": async (s) => (await s.get<boolean>("suspended")) === true,
+  // Final round: an owner with nobody in it (a delete ran whole after the operator found the owner) is not suspended: nothing
+  // is written onto the owner the delete emptied, and `gone` tells the operator so (no log line names the owner either).
+  // Tombstone round: a deleted owner is refused first, in this same call, however old the delete.
   "owner.suspend": async (s) => {
+    if (await tombed(s)) return { tokensRevoked: 0, alreadySuspended: false, gone: true };
     if ((await s.get<boolean>("suspended")) === true) return { tokensRevoked: 0, alreadySuspended: true };
+    if (!(await present(s))) { await clearIfAbsent(s); return { tokensRevoked: 0, alreadySuspended: false, gone: true }; }
     let tokensRevoked = 0;
     const list = (await ownerTokens(s)).map(([h, t]): [string, Tok] => { if (t.status === "revoked") return [h, t]; tokensRevoked++; return [h, { ...t, status: "revoked" }]; });
     await s.put({ tokens: list, suspended: true });
     return { tokensRevoked, alreadySuspended: false };
   },
   "owner.restore": async (s) => {
-    if ((await s.get<boolean>("suspended")) !== true) return false;
+    if (await tombed(s) || (await s.get<boolean>("suspended")) !== true) return false;
     await s.delete(["suspended"]);
     return true;
   },
   "owner.setPlan": async (s, a: { plan: OwnerPlan; at?: number }) => {
-    const last = await s.get<number>("planAt");
+    if (await tombed(s)) { if (a.at !== undefined) await raiseTombSub(s, null, a.at); return "deleted"; }   // fix round 4
+    const last = await s.get<number>("planAt"), before = (await s.get<Tomb>(TOMB))?.planAt;
     if (a.at !== undefined && last !== undefined && a.at < last) return false;   // an older event than one already applied
+    if (a.at !== undefined && before !== undefined && a.at < before) return false;   // fix round 4: or one from before a delete
     await s.put({ plan: a.plan, ...(a.at !== undefined ? { planAt: Math.max(a.at, last ?? 0) } : {}) });
     return true;
   },
+  // Fix round 4: the webhook refused this subscription's event before any write, because the owner was already deleted.
+  // Only a deleted owner's tombstone is raised; an owner someone signed back into keeps its order in owner.applySub.
+  "owner.tombSub": async (s, a: { subId: string | null; at: number }) => {
+    if (await tombed(s)) await raiseTombSub(s, a.subId, a.at);
+  },
   // With a scope (a subscription id), the order is that subscription's own, kept by owner.applySub in the same write.
   "owner.lastAt": async (s, a: { scope?: string }) => {
-    if (a.scope) return (await billingRec(s)).subs.find(([id]) => id === a.scope)?.[1].at ?? null;
-    return (await s.get<number>("planAt")) ?? null;
+    if (a.scope) {
+      const here = (await billingRec(s)).subs.find(([id]) => id === a.scope)?.[1].at, before = await tombSubAt(s, a.scope);
+      return here === undefined && before === undefined ? null : Math.max(here ?? 0, before ?? 0);
+    }
+    const here = await s.get<number>("planAt"), before = (await s.get<Tomb>(TOMB))?.planAt;   // fix round 4: and the tombstone's
+    return here === undefined && before === undefined ? null : Math.max(here ?? -Infinity, before ?? -Infinity);
   },
   "owner.setLastAt": async (s, a: { ms: number; scope?: string }) => {
-    if (a.scope) return;   // owner.applySub already kept this subscription's time
+    if (a.scope || (await tombed(s))) return;   // owner.applySub already kept this subscription's time
     await s.put({ planAt: Math.max(a.ms, (await s.get<number>("planAt")) ?? 0) });
   },
   // M116 step 4: one subscription's state and the owner's plan (the best of their subscriptions), in one write.
+  // Tombstone round: "deleted", and nothing written, for a deleted owner. The webhook takes that as final (dodo.ts).
   "owner.applySub": async (s, a: { subId: string; change: SubChange; at: number }) => {
-    const b = await billingRec(s), i = b.subs.findIndex(([id]) => id === a.subId);
-    if (i >= 0 && a.at < b.subs[i][1].at) return false;
+    if (await tombed(s)) { await raiseTombSub(s, a.subId, a.at); return "deleted"; }   // fix round 4: the refusal keeps its time
+    const b = await billingRec(s), i = b.subs.findIndex(([id]) => id === a.subId), before = await tombSubAt(s, a.subId);
+    if ((i >= 0 && a.at < b.subs[i][1].at) || (before !== undefined && a.at < before)) return false;   // older than one applied before a delete too
     const sub = keptSub(a.change, a.at, i >= 0 ? b.subs[i][1] : undefined);
     if (i >= 0) b.subs[i] = [a.subId, sub]; else b.subs.push([a.subId, sub]);
     if (a.change.customerId) { b.customerId = a.change.customerId; b.customerMode = a.change.customerMode ?? "test"; }
@@ -491,6 +603,7 @@ const OPS: Record<string, Op> = {
     return { email: (await s.get<string>("email")) ?? null, customerId: b.customerId ?? null, customerMode: b.customerId ? (b.customerMode ?? "test") : null, subs: b.subs, reports: b.reports };
   },
   "owner.saveCustomer": async (s, a: { customerId: string; mode?: DodoMode }) => {
+    if (await tombed(s)) return "deleted";
     const b = await billingRec(s), mode = a.mode ?? "test";
     // A customer id saved for this Dodo mode is never replaced (audit run 2, finding 1): the first one stays, so a payment
     // event can never move the person's checkout and billing portal to someone else's Dodo customer.
@@ -499,6 +612,7 @@ const OPS: Record<string, Op> = {
   },
   // `removed`: the payment was refunded or lost in a dispute before it arrived. Its credit is kept as removed, never given.
   "owner.addReport": async (s, a: { paymentId: string; at: number; removed?: boolean; mode?: DodoMode }) => {
+    if (await tombed(s)) return "deleted";
     const b = await billingRec(s);
     if (b.reports.some(([id]) => id === a.paymentId)) return "known";
     b.reports.push([a.paymentId, { at: a.at, state: a.removed ? "removed" : "unused", ...(a.mode ? { mode: a.mode } : {}) }]);
@@ -506,6 +620,7 @@ const OPS: Record<string, Op> = {
     return a.removed ? "known" : "added";
   },
   "owner.removeReport": async (s, a: { paymentId: string; at: number }) => {
+    if (await tombed(s)) return "unknown";   // the credit went with the account: nothing to take back, nothing written
     const b = await billingRec(s), c = b.reports.find(([id]) => id === a.paymentId)?.[1];
     if (!c) {
       // The payment's owner is known but its credit is not written yet (a refund between addReport's two steps): keep it as
@@ -529,7 +644,7 @@ const OPS: Record<string, Op> = {
   // S2: a worst case past what is left is cut to the longest answer that fits (fitHold), and the new max_tokens comes back.
   // S3: at most `perMinute` starts a minute, counted in the same row (`recent`), so a refusal still writes nothing.
   "owner.start": async (s, a: StartAsk) => {
-    if (a.hash !== undefined && !(await ownerTokens(s)).some(([h]) => h === a.hash)) return { ok: false, why: "gone" };
+    if (await tombed(s) || (a.hash !== undefined && !(await ownerTokens(s)).some(([h]) => h === a.hash))) return { ok: false, why: "gone" };
     const l = await liveOf(s);
     const recent = (l.recent ?? []).filter((t) => a.now - t < MINUTE_MS);
     if (a.perMinute !== undefined && recent.length >= a.perMinute) return { ok: false, why: "rate", retryAfterMs: MINUTE_MS - (a.now - recent[0]) };
@@ -554,6 +669,7 @@ const OPS: Record<string, Op> = {
   // in it and no hold of its own. The deleted line already counts its hold (its worst case), so nothing is written: no
   // record with the owner id is kept after the delete, and no record can stand in for the line on the next sign in.
   "owner.finish": async (s, a: { id: string; now: number; record?: UsageRecord }) => {
+    if (await tombed(s)) return;
     const l = await liveOf(s);
     const mine = (x: Lease) => x.id === a.id;
     if (!l.holds.some(mine) && !l.running.some(mine) && !(await present(s))) return;
@@ -564,6 +680,7 @@ const OPS: Record<string, Op> = {
   },
   // The check and the hold in one step: no other call to this object runs between them.
   "owner.hold": async (s, a: { usd: number; now: number; limits: Plan; id?: string }) => {
+    if (await tombed(s)) return false;
     const l = await liveOf(s);
     if (!budgetCheck(a.limits, await spentNow(s, a.now, l), a.now).ok) return false;
     l.holds = [...keptHolds(l.holds, a.now), { at: a.now, usd: a.usd, ...(a.id ? { id: a.id } : {}) }];
@@ -573,12 +690,14 @@ const OPS: Record<string, Op> = {
   // Not pruned by time here: a hold is timed by the request's own clock (`hold`'s now), so it is pruned there and in `spent`.
   // With an id, only that hold goes, and nothing at all when it already ran out (a late end never takes another request's hold).
   "owner.unhold": async (s, a: { usd: number; id?: string }) => {
+    if (await tombed(s)) return;
     const l = await liveOf(s), i = l.holds.findIndex((h) => (a.id ? h.id === a.id : h.usd === a.usd && !h.id));
     if (i < 0) return;
     l.holds.splice(i, 1);
     await s.put({ live: l });
   },
   "owner.begin": async (s, a: { max: number; now: number; id?: string }) => {
+    if (await tombed(s)) return false;
     const l = await liveOf(s), running = alive(l.running, a.now);
     if (running.length >= a.max) return false;
     l.running = [...running, { at: a.now, usd: 0, ...(a.id ? { id: a.id } : {}) }];
@@ -586,12 +705,14 @@ const OPS: Record<string, Op> = {
     return true;
   },
   "owner.end": async (s, a: { now: number; id?: string }) => {
+    if (await tombed(s)) return;
     const l = await liveOf(s);
     l.running = without(alive(l.running, a.now), a.id);
     await s.put({ live: l });
   },
   "owner.inFlight": async (s, a: { now: number }) => alive((await liveOf(s)).running, a.now).length,
   "owner.record": async (s, a: { r: UsageRecord }) => {
+    if (await tombed(s)) return;
     const l = await liveOf(s), rec = await booking(s, l, a.r);
     await s.put({ live: l, ...rec });
   },
@@ -740,7 +861,9 @@ export class DurableStore implements Store {
 
   async addUser(hash: string, u: User) {
     // The owner's object first: a token that points at an owner who does not list it finds nobody, which is safe.
-    const dropped = await this.call<string[] | null>(OWNER(u.id), "owner.addToken", { hash, tok: { plan: u.plan, status: u.status } });
+    const added = await this.call<string[] | { deleted: true } | null>(OWNER(u.id), "owner.addToken", { hash, tok: { plan: u.plan, status: u.status } });
+    if (added && !Array.isArray(added)) throw new Error("That account was deleted.");
+    const dropped = added;
     if (!(await this.call<boolean>(TOKEN(hash), "token.set", { ownerId: u.id }))) throw new Error("That token belongs to someone else.");
     // Audit run 2, finding 4 (re-attack round 3): listed as the owner's object says, so a delete that wiped the owner and
     // settled the list between the two steps above is not undone by a plain add here.
@@ -762,8 +885,8 @@ export class DurableStore implements Store {
   async unhold(userId: string, usd: number, id?: string) { await this.call(OWNER(userId), "owner.unhold", { usd, ...(id ? { id } : {}) }); }
   listOwnerIds() { return this.call<string[]>(DIRECTORY, "dir.owners"); }
   async suspendOwner(ownerId: string, info: { at: number; caseId?: string }) {
-    const r = await this.call<{ tokensRevoked: number; alreadySuspended: boolean }>(OWNER(ownerId), "owner.suspend");
-    if (!r.alreadySuspended) await this.call(DIRECTORY, "dir.log", { rec: { ownerId, kind: "suspended", at: info.at, caseId: info.caseId } });
+    const r = await this.call<{ tokensRevoked: number; alreadySuspended: boolean; gone?: boolean }>(OWNER(ownerId), "owner.suspend");
+    if (!r.alreadySuspended && !r.gone) await this.call(DIRECTORY, "dir.log", { rec: { ownerId, kind: "suspended", at: info.at, caseId: info.caseId } });
     return r;
   }
   async restoreOwner(ownerId: string, info: { at: number; caseId?: string }) {
@@ -774,24 +897,28 @@ export class DurableStore implements Store {
   isSuspended(ownerId: string) { return this.call<boolean>(OWNER(ownerId), "owner.isSuspended"); }
   planOfOwner(ownerId: string) { return this.call<string | null>(OWNER(ownerId), "owner.planOf"); }
   grantedPlanOf(ownerId: string) { return this.call<string | null>(OWNER(ownerId), "owner.grantedPlanOf"); }
-  setOwnerPlan(ownerId: string, plan: OwnerPlan, at?: number) { return this.call<boolean>(OWNER(ownerId), "owner.setPlan", { plan, ...(at !== undefined ? { at } : {}) }); }
+  setOwnerPlan(ownerId: string, plan: OwnerPlan, at?: number) { return this.call<boolean | "deleted">(OWNER(ownerId), "owner.setPlan", { plan, ...(at !== undefined ? { at } : {}) }); }
   suspensions() { return this.call<SuspensionRecord[]>(DIRECTORY, "dir.logs"); }
   async signIn(hash: string, u: User, o: SignIn) {
     // M116 step 5: a person coming back after a delete. Their kept line is read first (its spend and nonces go onto the owner
     // in the same write as the token). The line stays until its `until`; the carry is merged, never added twice, and only onto
     // an owner that holds no record from before the line (carryWith).
     const line = o.deletedKey ? await this.call<DeletedLine | null>(DIRECTORY, "dir.deletedGet", { key: o.deletedKey, now: o.now }) : null;
-    const r = await this.call<{ used: boolean; dropped: string[] }>(OWNER(u.id), "owner.signIn", { hash, tok: { plan: u.plan, status: u.status }, email: o.email, nonce: { id: o.nonceId, until: o.nonceUntil }, now: o.now, ...(line ? { line } : {}) });
+    const r = await this.call<{ used: boolean; dropped: string[]; pending?: boolean }>(OWNER(u.id), "owner.signIn", { hash, tok: { plan: u.plan, status: u.status }, email: o.email, nonce: { id: o.nonceId, until: o.nonceUntil }, now: o.now, ...(line ? { line } : {}) });
     if (r.used) return false;
     // Audit run 2, finding 4: a delete can run whole between the read above and owner.signIn. Its line is read again here,
     // before the token is set, and a new one is settled on the owner in one step: a nonce it holds refuses this sign in (and
-    // takes back what owner.signIn wrote), otherwise its nonces stay used and its spend is carried over.
+    // takes back what owner.signIn wrote), otherwise its nonces stay used and its spend is carried over. Final round: a sign
+    // in kept as pending (the owner had nobody in it) always takes this step, which makes it the owner's.
     const late = o.deletedKey ? await this.call<DeletedLine | null>(DIRECTORY, "dir.deletedGet", { key: o.deletedKey, now: o.now }) : null;
-    if (late && JSON.stringify(late) !== JSON.stringify(line)) {
-      const settled = await this.call<{ used: boolean }>(OWNER(u.id), "owner.lateLine", { hash, nonceId: o.nonceId, now: o.now, line: late });
+    const changed = !!late && JSON.stringify(late) !== JSON.stringify(line);
+    let dropped = r.dropped;
+    if (changed || r.pending) {
+      const settled = await this.call<{ used: boolean; dropped: string[] }>(OWNER(u.id), "owner.lateLine", { hash, nonceId: o.nonceId, now: o.now, ...(changed ? { line: late } : {}), ...(r.pending ? { pending: true } : {}) });
       // Re-attack round 3: the refusal may have emptied the owner after a delete's listing check saw this sign in's write and
       // kept the owner listed. The listing is settled here too, as on the holdsToken path below.
       if (settled.used) { await this.#settleListing(u.id).catch(() => {}); return false; }
+      dropped = [...dropped, ...settled.dropped];
     }
     if (!(await this.call<boolean>(TOKEN(hash), "token.set", { ownerId: u.id }))) throw new Error("That token belongs to someone else.");
     // Audit run 2, finding 4 (re-attack round 1): the owner is listed first, and only then is the token checked. A delete that
@@ -804,7 +931,7 @@ export class DurableStore implements Store {
       await this.#settleListing(u.id).catch(() => {});
       return false;
     }
-    for (const h of r.dropped) await this.call(TOKEN(h), "token.drop", { ownerId: u.id }).catch(() => {});
+    for (const h of dropped) await this.call(TOKEN(h), "token.drop", { ownerId: u.id }).catch(() => {});
     // The kept line is never dropped by a sign in (re-attack round 1): it goes at its `until`. A drop raced a delete in flight,
     // which had written this very line and not yet wiped, so the delete's record was lost. While the owner holds data again the
     // line does not count as deleted (isDeletedOwner), its nonces stay refused, and a later delete merges into it.
@@ -819,7 +946,9 @@ export class DurableStore implements Store {
    *  add, was never checked, so the deleted Google id stayed listed. Every step that makes an owner present or not present
    *  settles the list after it, so the last change to the list is always followed by a read that agrees with it, and the list
    *  ends as the owner is. The loop goes round again only when the owner flipped since the last read, and every flip is a
-   *  sign in, refusal or delete in flight (a replayed nonce can flip it only before the delete's line is written), so it ends. */
+   *  sign in, refusal or delete in flight (a replayed nonce can flip it only before the delete's line is written), so it ends.
+   *  Close round 3: each read also clears an owner found not present (owner.present), so whatever a late step left on a
+   *  wiped owner is gone once the list is settled. */
   async #settleListing(ownerId: string) {
     let present = await this.call<boolean>(OWNER(ownerId), "owner.present");
     for (;;) {
@@ -847,20 +976,25 @@ export class DurableStore implements Store {
     return r.stopped;
   }
   applySubscription(ownerId: string, subscriptionId: string, change: SubChange, at: number) {
-    return this.call<boolean>(OWNER(ownerId), "owner.applySub", { subId: subscriptionId, change, at });
+    return this.call<boolean | "deleted">(OWNER(ownerId), "owner.applySub", { subId: subscriptionId, change, at });
   }
+  async noteRefusedSub(ownerId: string, subscriptionId: string | null, at: number) { await this.call(OWNER(ownerId), "owner.tombSub", { subId: subscriptionId, at }); }
   billingOf(ownerId: string) { return this.call<Billing>(OWNER(ownerId), "owner.billing"); }
-  async saveCustomer(ownerId: string, customerId: string, mode: DodoMode = "test") { await this.call(OWNER(ownerId), "owner.saveCustomer", { customerId, mode }); }
+  async saveCustomer(ownerId: string, customerId: string, mode: DodoMode = "test") {
+    return (await this.call<"deleted" | null>(OWNER(ownerId), "owner.saveCustomer", { customerId, mode })) ?? undefined;
+  }
   async addReport(ownerId: string, paymentId: string, at: number, mode?: DodoMode) {
     // The payment's owner first (the first one seen stays), then the credit on that owner's own object.
     const { ownerId: owner, removed } = await this.call<{ ownerId: string; removed: boolean }>(PAYMENTS, "pay.setReportOwner", { paymentId, ownerId });
-    return this.call<"added" | "known">(OWNER(owner), "owner.addReport", { paymentId, at, removed, ...(mode ? { mode } : {}) });
+    return this.call<"added" | "known" | "deleted">(OWNER(owner), "owner.addReport", { paymentId, at, removed, ...(mode ? { mode } : {}) });
   }
   async removeReport(paymentId: string, at = this.clock()): Promise<ReportRemoved> {
     const ownerId = await this.call<string | null>(PAYMENTS, "pay.reportOwnerOrMark", { paymentId, at });
     if (ownerId === null || isDeletedMarker(ownerId)) return { result: "unknown" };   // a deleted account's payment: nothing to take back
+    // Close round 4: the owner comes back with "unknown" too (a removed credit was kept on them), so the webhook checks them
+    // again after its writes: a refund whose owner was read just before a delete wiped them leaves nothing on the wiped owner.
     const result = await this.call<ReportRemoved["result"]>(OWNER(ownerId), "owner.removeReport", { paymentId, at });
-    return result === "unknown" ? { result } : { result, ownerId };
+    return { result, ownerId };
   }
   useReport(ownerId: string, a: { now: number; useId?: string; liveNow?: boolean }) { return this.call<ReportUse>(OWNER(ownerId), "owner.useReport", a); }
   /** M116 step 5. The refusal is read first, writing nothing. Then the kept line is written, then the owner's object is wiped
@@ -900,9 +1034,15 @@ export class DurableStore implements Store {
     if (links) for (const id of w.linkIds ?? []) await tidy(() => links.delete(`r:${id}`));
     return { ok: true, leftovers };
   }
-  async isDeletedOwner(ownerId: string, key: string, now: number) {
-    if ((await this.call<DeletedLine | null>(DIRECTORY, "dir.deletedGet", { key, now })) === null) return false;
-    return !(await this.call<boolean>(OWNER(ownerId), "owner.present"));
+  /** Tombstone round: the owner object answers, in one call (owner.deleted). The tombstone never goes, so this stays true
+   *  long after the deleted line's `until`. The line still counts for an owner wiped before tombstones were written, and
+   *  reading it lets go of the lines that are due. */
+  async isDeletedOwner(ownerId: string, key: string, now: number, refused?: RefusedEvent) {
+    const line = await this.call<DeletedLine | null>(DIRECTORY, "dir.deletedGet", { key, now });
+    return this.call<boolean>(OWNER(ownerId), "owner.deleted", { line: line !== null, ...(refused ? { refused: { subId: refused.subscriptionId, at: refused.at } } : {}) });
+  }
+  async forgetReportOwners(ownerId: string, paymentIds: string[], marker: string) {
+    if (paymentIds.length) await this.call(PAYMENTS, "pay.forget", { ownerId, customerIds: [], paymentIds, marker });
   }
   ownerPage(a: { after?: number; limit: number }) { return this.call<OwnerPage>(DIRECTORY, "dir.ownerPage", a); }
   async flagRefund(r: RefundNeeded) { await this.call(PAYMENTS, "pay.flagRefund", { r }); }
@@ -930,4 +1070,5 @@ export class DurableLinkBook implements LinkBook {
   constructor(private ns: NamespaceLike) {}
   get(customerId: string) { return callObject<string | null>(this.ns, PAYMENTS, "pay.link", { customerId }); }
   async set(customerId: string, userId: string) { await callObject(this.ns, PAYMENTS, "pay.setLink", { customerId, userId }); }
+  async forget(customerId: string, userId: string, marker: string) { await callObject(this.ns, PAYMENTS, "pay.forget", { ownerId: userId, customerIds: [customerId], paymentIds: [], marker }); }
 }

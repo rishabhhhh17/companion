@@ -39,5 +39,6 @@ test("S13: an account delete leaves each team and deletes each receipt link", as
   expect((await call(teams, "GET", `/v1/teams/${made.j.id}`, jon.token)).j.members).toEqual([{ name: "Jon", role: "admin" }]);
   expect(ns.storageOf(`team:${own.j.id}`)?.data.size ?? 0).toBe(0);
   expect(data.has(`r:${link.j.id}`)).toBe(false);
-  expect(ns.storageOf(OWNER("google:1"))?.data.size ?? 0).toBe(0);
+  // Audit run 2, finding 4 (tombstone round): a finished delete keeps only the tombstone, a time with no personal data.
+  expect([...(ns.storageOf(OWNER("google:1"))?.data.keys() ?? [])]).toEqual(["tomb"]);
 });

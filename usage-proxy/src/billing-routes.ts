@@ -178,15 +178,20 @@ export function portalCustomer(b: Billing, mode: DodoMode, now: number): string 
 /** What the Dodo webhook writes, on any store: the plan per subscription (the owner's is the best of them), the customer id,
  *  and the report credits. M116 step 5: with the user id secret, it also knows a deleted account (deleted.ts), whose late
  *  events change nothing; money that still reached Dodo for one is kept as a refund line for the operator. */
-export function storeHooks(store: Store, userIdSecret?: () => string | undefined): Pick<DodoWebhookDeps, "apply" | "reports" | "saveCustomer" | "deleted" | "refundNeeded" | "ownerSecret"> {
+export function storeHooks(store: Store, userIdSecret?: () => string | undefined): Pick<DodoWebhookDeps, "apply" | "reports" | "saveCustomer" | "deleted" | "refundNeeded" | "ownerSecret" | "forgetReports" | "refusedSub"> {
   return {
     // The same secret checks the signed owner id in checkout metadata (owner-sig.ts). Without it no metadata is trusted.
     ownerSecret: () => userIdSecret?.(),
-    deleted: async (userId, now) => {
+    deleted: async (userId, now, refused) => {
       const secret = userIdSecret?.();
-      return !!secret && !secretProblem(secret) && store.isDeletedOwner(userId, await deletedKey(userId, secret), now);
+      return !!secret && !secretProblem(secret) && store.isDeletedOwner(userId, await deletedKey(userId, secret), now,
+        refused ? { subscriptionId: refused.subscriptionId ?? null, at: refused.at } : undefined);
     },
     refundNeeded: (r) => store.flagRefund(r),
+    // Audit run 2, finding 4, fix round 4: a deleted account's subscription event keeps its time on the tombstone.
+    refusedSub: async (userId, subscriptionId, at) => { await store.noteRefusedSub?.(userId, subscriptionId ?? null, at); },
+    // Audit run 2, finding 4, close round 4: a deleted account's report payment, written after its delete, keeps no Google id.
+    forgetReports: async (userId, paymentIds, marker) => { await store.forgetReportOwners?.(userId, paymentIds, marker); },
     apply: (e: DodoEntitlement, at: number, detail?: SubDetail, mode?: DodoMode) => detail
       ? store.applySubscription(e.userId, detail.subscriptionId, {
         plan: e.plan, status: e.status, ...(e.until !== undefined ? { until: e.until } : {}),

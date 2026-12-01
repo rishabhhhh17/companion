@@ -17,6 +17,7 @@ import { ACCOUNT_DELETE_PATH, GOOGLE_SIGNIN_PATH, NONCE_PATH } from "../src/acco
 import { issueSignInToken } from "../src/accounts.ts";
 import { claimsAt, googleKeys, keyPair, signIdToken } from "./google-stand-in.ts";
 import { LOOP_TOOL_DEFS } from "../../runner/src/engine/messages-loop/tools.ts";
+import { besideTomb } from "./fake-do.ts";
 
 const T0 = Date.UTC(2026, 10, 19, 9, 0, 0);
 const OWNER_ID = "google:109876543210";
@@ -54,7 +55,7 @@ describe("finding 6 round 2: a delete while a stream is open past the lease (Dur
     // The request ends after all: the deleted line already counts its hold, so nothing is written on the wiped object (no
     // record with the owner id is kept after a delete, and the next sign in still carries the line).
     await store.finish(OWNER_ID, { id: "a", now: later + 1000, record: rec(later + 1000, 0.001) });
-    expect(store.fake.storageOf(OWNER(OWNER_ID))?.data.size ?? 0).toBe(0);
+    expect(besideTomb(store.fake.storageOf(OWNER(OWNER_ID)))).toEqual([]);
     const t2 = await newToken();
     expect(await store.signIn(t2.hash, FREE, { email: "a@x", nonceId: "n-2", nonceUntil: later + 600_000, now: later + 2000, deletedKey: "k1" })).toBe(true);
     expect((await store.spent(OWNER_ID, later + 3000)).month).toBeGreaterThanOrEqual(2.0 - 1e-9);

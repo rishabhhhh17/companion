@@ -20,7 +20,7 @@ import { UPDATE_PATH_PREFIX, compareVersions, createUpdateRoute } from "../src/u
 import { handle as workerHandle, OPERATOR_PATH, type Env } from "../src/worker.ts";
 import { DurableLinkBook, DurableStore, DIRECTORY, OWNER } from "../src/store-do.ts";
 import { dayKey, monthKey } from "../src/plans.ts";
-import { FakeNamespace } from "./fake-do.ts";
+import { FakeNamespace, besideTomb } from "./fake-do.ts";
 import { claimsAt, googleKeys, keyPair, signIdToken, type Key } from "./google-stand-in.ts";
 import { FakeDurableStore, TEST_STORES, type TestStore } from "./stores.ts";
 import { withOwnerSig } from "./owner-sig-fixture.ts";
@@ -227,7 +227,7 @@ describe("POST /v1/account/delete", () => {
       const line = r.store.fake.storageOf(DIRECTORY)!.data.get(`del:${key}`) as Record<string, unknown>;
       expect(Object.keys(line).sort()).toEqual(["at", "day", "dayUsd", "month", "monthUsd", "nonces", "until"]);
       expect(line).toMatchObject({ month: monthKey(NOW), monthUsd: 0.12, day: dayKey(NOW), dayUsd: 0.12 });
-      expect(r.store.fake.storageOf(OWNER(OWNER_ID))?.data.size ?? 0).toBe(0);
+      expect(besideTomb(r.store.fake.storageOf(OWNER(OWNER_ID)))).toEqual([]);
     }
   });
   test("signing in again with the same Google account starts Free with the same month's spend, never a fresh allowance", async () => {
@@ -404,8 +404,10 @@ describe("step 5 review", () => {
       expect((await r.del(t)).status).toBe(200);
       const key = await deletedKey(OWNER_ID, SECRET);
       expect(await r.store.isDeletedOwner(OWNER_ID, key, keptTo - 1)).toBe(true);
-      expect(await r.store.isDeletedOwner(OWNER_ID, key, keptTo)).toBe(false);
-      // Gone from the store too, with its index, once due: nothing is kept past it.
+      // Audit run 2, finding 4, tombstone round: the line goes at its until, but the account stays deleted (the owner's
+      // tombstone), so a late payment event long after still changes nothing.
+      expect(await r.store.isDeletedOwner(OWNER_ID, key, keptTo)).toBe(true);
+      // The line is gone from the store, with its index, once due: nothing of it is kept past it.
       const left = JSON.stringify(r.store.dump());
       expect(left).not.toContain(key);
       if (r.store instanceof FakeDurableStore) expect([...(r.store.fake.storageOf(DIRECTORY)?.data.keys() ?? [])].filter((k) => k.startsWith("del:") || k.startsWith("dx:"))).toEqual([]);

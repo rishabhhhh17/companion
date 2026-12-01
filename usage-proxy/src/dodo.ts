@@ -6,7 +6,8 @@
 // Off unless the operator turns it on (see payments.ts and the README). No network, no secrets, and no request body is ever logged.
 import { PLANS } from "./plans.ts";
 import type { DodoMode, RefundNeeded } from "./store.ts";
-import { isDeletedMarker } from "./deleted.ts";
+import { DELETED_PREFIX, deletedKey, isDeletedMarker } from "./deleted.ts";
+import { secretProblem } from "./userid.ts";
 import { verifiedOwner } from "./owner-sig.ts";
 
 // ---- signature -------------------------------------------------------------------------------------------------------------------
@@ -147,11 +148,15 @@ export interface LinkBook {
   /** Our user id for a Dodo customer id, or null. */
   get(customerId: string): Promise<string | null>;
   set(customerId: string, userId: string): Promise<void>;
+  /** Audit run 2, finding 4, close round 4: the link becomes `marker` (a deleted account's), only while it still names
+   *  `userId`, in one step. Missing: a read, then a write. */
+  forget?(customerId: string, userId: string, marker: string): Promise<void>;
 }
 export class MemoryLinkBook implements LinkBook {
   #m = new Map<string, string>();
   async get(customerId: string) { return this.#m.get(customerId) ?? null; }
   async set(customerId: string, userId: string) { this.#m.set(customerId, userId); }
+  async forget(customerId: string, userId: string, marker: string) { if (this.#m.get(customerId) === userId) this.#m.set(customerId, marker); }
 }
 
 export type DodoDecision =
@@ -307,7 +312,7 @@ export async function decidePaymentEvent(event: unknown, reportIds: readonly str
 /** Where report credits live (the owner's record), found by payment_id for a refund, whose metadata is its own. */
 export interface ReportBook {
   /** `mode`: the Dodo mode the payment was made in (audit run 2, finding 5 re-attack: a test mode credit is not spent once live). */
-  add(userId: string, paymentId: string, at: number, mode: DodoMode): Promise<"added" | "known">;
+  add(userId: string, paymentId: string, at: number, mode: DodoMode): Promise<"added" | "known" | "deleted">;
   /** `at`: the event's time (ms). For a payment not seen yet ("unknown"), a marker is kept, so its credit is never given. */
   remove(paymentId: string, why: "refund" | "dispute", at: number): Promise<{ result: "removed" | "used" | "already" | "unknown"; ownerId?: string }>;
 }
@@ -369,8 +374,10 @@ export type DodoWebhookDeps = {
    *  a store shared by many server instances uses it to skip an older event in the same step as the write (M99). Answering
    *  false means it was not written for that reason, and the event is answered and logged as stale (M99 review). M116:
    *  `detail` names the subscription (the plan is kept per subscription) and the customer to save. `mode`: the Dodo mode of the
-   *  event (an unreadable one counts as test), kept with the plan (audit run 2, finding 5 re-attack). */
-  apply: (e: DodoEntitlement, at: number, detail?: SubDetail, mode?: DodoMode) => Promise<boolean | void>;
+   *  event (an unreadable one counts as test), kept with the plan (audit run 2, finding 5 re-attack).
+   *  Audit run 2, finding 4, tombstone round: "deleted" means the store refused the write in the same step, because the
+   *  owner's account was deleted. That is final: the event is answered as a deleted account's, whatever a later check says. */
+  apply: (e: DodoEntitlement, at: number, detail?: SubDetail, mode?: DodoMode) => Promise<boolean | void | "deleted">;
   /** M116: the report product ids (see parseDodoCatalog). Missing: no report credits are given. */
   reportIds?: () => readonly string[];
   /** M116: where report credits are kept. Missing: payment, refund and dispute events are only acknowledged, as before. */
@@ -380,16 +387,22 @@ export type DodoWebhookDeps = {
   ownerSecret?: () => string | undefined;
   /** M116: keep the Dodo customer id on the owner, from a payment.succeeded whose signed checkout metadata names them, with the
    *  mode. It never replaces a customer id already saved for that mode. */
-  saveCustomer?: (userId: string, customerId: string, mode: DodoMode) => Promise<void>;
+  saveCustomer?: (userId: string, customerId: string, mode: DodoMode) => Promise<void | "deleted">;
   /** M116 (V4): a payment's product ids read back from Dodo, for a payment event with no product_cart. Null: could not read. */
   paymentProducts?: (paymentId: string) => Promise<string[] | null>;
   /** M116 step 5: true when this owner's account was deleted (and they have not signed in again) as of `now` (ms). Their late
    *  events are answered 200 and change nothing. Missing: nobody counts as deleted, though a deleted marker in the link book
    *  still does. */
-  deleted?: (userId: string, now: number) => Promise<boolean>;
+  deleted?: (userId: string, now: number, refused?: { subscriptionId?: string; at: number }) => Promise<boolean>;
+  /** Audit run 2, finding 4, fix round 4: a subscription event for a deleted account was refused. The store keeps its time (by
+   *  subscription id) on the tombstone, so an older event for that subscription is still stale after a fresh sign in. */
+  refusedSub?: (userId: string, subscriptionId: string | undefined, at: number) => Promise<void>;   // undefined: no subscription id
   /** M116 step 5 review: keep a refund line for the operator, for money that reached Dodo for a deleted account (moneyForDeleted).
    *  Throwing makes the answer 500, so Dodo delivers it again and it is not lost. Missing: only logged. */
   refundNeeded?: (r: RefundNeeded) => Promise<void>;
+  /** Audit run 2, finding 4, close round 4: a deleted account's report payments (by payment_id) point at `marker` from now on,
+   *  only where they still name `userId`, so no Google id is kept for them. Missing: nothing is changed. */
+  forgetReports?: (userId: string, paymentIds: string[], marker: string) => Promise<void>;
   now?: () => number;
   log?: (e: SafeDodoEvent) => void;
 };
@@ -461,14 +474,15 @@ export function createDodoWebhook(d: DodoWebhookDeps): (req: Request) => Promise
     queue.set(key, tail);
     try { return await mine; } finally { if (queue.get(key) === tail) queue.delete(key); }
   };
-  /** M116: a payment, refund or dispute event. Only the report credit changes here; everything else is noted or ignored. */
-  async function paymentEvent(event: Record<string, unknown>, eventType: string | undefined, webhookId: string | undefined, mode: DodoMode): Promise<Response> {
+  /** M116: a payment, refund or dispute event. Only the report credit changes here; everything else is noted or ignored.
+   *  `touched`: every owner this event wrote to is added, for the check after the writes (close round 4). */
+  async function paymentEvent(event: Record<string, unknown>, eventType: string | undefined, webhookId: string | undefined, mode: DodoMode, touched: Set<string>, refused: Set<string>): Promise<Response> {
     const reports = d.reports as ReportBook, reportIds = d.reportIds?.() ?? [], planIds = Object.keys(d.products());
     const data = obj(event.data), secret = ownerSecret();
     if (event.type === "payment.succeeded" && data && d.saveCustomer) {
       const userId = await signedOwner(data, secret), customerId = safeOrUndefined(obj(data.customer)?.customer_id);
       // Never onto a second person: a customer the link book gives to someone else is left where it is (learnLink logged it).
-      if (userId && customerId && (await customerIsTheirs(customerId, userId, d.links))) await d.saveCustomer(userId, customerId, mode);
+      if (userId && customerId && (await customerIsTheirs(customerId, userId, d.links))) { touched.add(userId); if ((await d.saveCustomer(userId, customerId, mode)) === "deleted") refused.add(userId); }
     }
     let decision = await decidePaymentEvent(event, reportIds, d.links, undefined, planIds, secret);
     if (decision.kind === "lookup") {
@@ -493,12 +507,15 @@ export function createDodoWebhook(d: DodoWebhookDeps): (req: Request) => Promise
         log({ kind: decision.note === "partial_refund" ? "refund_logged" : "dispute_logged", eventType, webhookId, reason: decision.note, paymentId: decision.paymentId });
         return answer(200, "ignored");
       case "report_add": {
+        touched.add(decision.userId);
         const r = await reports.add(decision.userId, decision.paymentId, Date.parse(String(event.timestamp)), mode);
+        if (r === "deleted") { refused.add(decision.userId); return answer(200, "ignored"); }
         log({ kind: r === "added" ? "report_added" : "report_known", eventType, webhookId, userId: safeOrUndefined(decision.userId), paymentId: decision.paymentId });
         return answer(200, r === "added" ? "applied" : "duplicate");
       }
       case "report_remove": {
         const r = await reports.remove(decision.paymentId, decision.why, Date.parse(String(event.timestamp)));
+        if (r.ownerId) touched.add(r.ownerId);
         const userId = r.ownerId ? safeOrUndefined(r.ownerId) : undefined;
         // Not a report payment we know: a subscription payment (Pro follows the subscription events Dodo sends after it, V13),
         // or a report payment not delivered yet. Either way a marker is kept by payment_id, so a late report credit is never given.
@@ -507,6 +524,19 @@ export function createDodoWebhook(d: DodoWebhookDeps): (req: Request) => Promise
         return answer(200, r.result === "removed" ? "applied" : "ignored");
       }
     }
+  }
+
+  /** Close round 4: the event's customer link and report payment, where they still name `who`, become `who`'s deleted marker. */
+  async function forgetFor(who: string, data: Record<string, unknown> | null): Promise<void> {
+    const secret = ownerSecret();
+    if (!data || isDeletedMarker(who) || !secret || secretProblem(secret)) return;
+    const marker = `${DELETED_PREFIX}${await deletedKey(who, secret)}`;
+    const customerId = str(obj(data.customer)?.customer_id), paymentId = str(data.payment_id);
+    if (customerId) {
+      if (d.links.forget) await d.links.forget(customerId, who, marker);
+      else if ((await d.links.get(customerId)) === who) await d.links.set(customerId, marker);
+    }
+    if (paymentId && d.forgetReports) await d.forgetReports(who, [paymentId], marker);
   }
 
   return async (req) => {
@@ -528,24 +558,51 @@ export function createDodoWebhook(d: DodoWebhookDeps): (req: Request) => Promise
       // M116 step 5: an event for a deleted account (by its metadata, or a customer link now marked deleted) changes nothing.
       // Answered 200, so Dodo stops retrying it.
       const data = obj(event.data), owner = data ? await ownerOf(data, d.links, ownerSecret()) : null;
-      if (owner && (isDeletedMarker(owner) || (d.deleted && (await d.deleted(owner, now()))))) {
-        // Money for a deleted account (a checkout opened before the delete and paid after it): nothing is granted, so the
-        // operator is told to refund it. The line is kept before the 200, so a failure here makes Dodo deliver it again.
-        // Audit run 2, finding 5, round 3: the line keeps the event's mode (from the secret that verified it), so once Dodo is
-        // live a test card's payment is never shown as money to refund in live Dodo.
-        const found = moneyForDeleted(event, at), money = found ? { ...found, mode } : null;
+      // Fix round 4: for a subscription event, the store keeps its time on a deleted owner's tombstone in the same step as the
+      // check, so a fresh sign in right after it cannot let an older event for that subscription apply.
+      const refusedEvent = eventType?.startsWith("subscription.") && data ? { subscriptionId: safeOrUndefined(data.subscription_id), at } : undefined;
+      const isGone = async (who: string) => isDeletedMarker(who) || (!!d.deleted && (await d.deleted(who, now(), refusedEvent)));
+      /** The answer for a deleted account's event. Money for it (a checkout opened before the delete and paid after it):
+       *  nothing is granted, so the operator is told to refund it. The line is kept before the 200, so a failure here makes
+       *  Dodo deliver it again. Audit run 2, finding 5, round 3: the line keeps the event's mode (from the secret that
+       *  verified it), so once Dodo is live a test card's payment is never shown as money to refund in live Dodo. Close round
+       *  4: the event's customer link and report payment are pointed at the deleted marker when they still name this owner,
+       *  so no Google id is kept for them (a link this event, or an earlier try of it, learned after the delete forgot them). */
+      const forDeleted = async (who: string) => {
+        await forgetFor(who, data);
+        // Fix round 4: the refusal still tells us Dodo's order for this subscription. Kept before the 200, so a failure here
+        // makes Dodo deliver the event again. A deleted marker names nobody, so nothing is kept for it.
+        if (eventType?.startsWith("subscription.") && data && !isDeletedMarker(who) && d.refusedSub) await d.refusedSub(who, safeOrUndefined(data.subscription_id), at);
+        const found = moneyForDeleted(event!, at), money = found ? { ...found, mode } : null;
         if (money && d.refundNeeded) await d.refundNeeded(money);
         log({ kind: money ? "refund_needed" : "ignored", eventType, webhookId, reason: "deleted_account", ...(money?.kind === "payment" ? { paymentId: money.id } : {}) });
         return answer(200, "ignored");
-      }
-      await learnLink(event, d.links, log, eventType, webhookId, ownerSecret());
+      };
+      if (owner && (await isGone(owner))) return await forDeleted(owner);
+      // Audit run 2, finding 4, close round 4: the check above and the writes below are separate steps, so a whole delete can
+      // run in between, and its wipe can come before these writes (a checkout paid at the moment of the delete). The delete
+      // writes its deleted line before its wipe, so every owner this event wrote to is checked again after the writes: one
+      // found deleted then is cleared of whatever landed on it (isDeletedOwner's owner.present clears a wiped owner), and the
+      // event is answered as a deleted account's, with its refund line. A write that came before the wipe is taken by the
+      // wipe (or, for a live subscription, refuses the delete), and its customer link and report payment by the delete.
+      const touched = new Set<string>(owner ? [owner] : []);
+      const learned = await learnLink(event, d.links, log, eventType, webhookId, ownerSecret());
+      if (learned) touched.add(learned);
+      // Tombstone round: an owner whose write the store refused as deleted, in the same step as the write, is a deleted
+      // account's for this event, even when a fresh sign in brought the account back before this check.
+      const refused = new Set<string>();
+      const afterWrites = async (res: Response): Promise<Response> => {
+        for (const who of refused) return await forDeleted(who);
+        for (const who of touched) if (!isDeletedMarker(who) && (await isGone(who))) return await forDeleted(who);
+        return res;
+      };
       if (d.reports && !eventType?.startsWith("subscription.")) {
-        const paid = await paymentEvent(event, eventType, webhookId, mode);
+        const paid = await paymentEvent(event, eventType, webhookId, mode, touched, refused);
         if (paid.status !== 200) await d.ledger.release(verified.id);   // not done: Dodo's retry gets another go
-        return paid;
+        return await afterWrites(paid);
       }
       const decision = await decideDodoEvent(event, d.products(), d.links, mode, ownerSecret());
-      if (decision.kind === "ignore") { log({ kind: "ignored", eventType, webhookId }); return answer(200, "ignored"); }
+      if (decision.kind === "ignore") { log({ kind: "ignored", eventType, webhookId }); return await afterWrites(answer(200, "ignored")); }
       if (decision.kind === "unlinked") {
         await d.ledger.release(verified.id);
         log({ kind: "unlinked", eventType, webhookId });
@@ -554,22 +611,25 @@ export function createDodoWebhook(d: DodoWebhookDeps): (req: Request) => Promise
       const entitlement = decision.entitlement, detail = decision.detail, scope = detail?.subscriptionId;
       let outcome: DodoOutcome = "applied";
       if (entitlement) {
+        touched.add(entitlement.userId);
         // One subscription's events one after the other; the store checks the order again in the same step as its write.
         outcome = await oneAtATime(scope ? `${entitlement.userId}\u0000${scope}` : entitlement.userId, async () => {
           const last = await d.ledger.lastAppliedAt(entitlement.userId, scope);
           if (last !== null && at < last) return "stale" as const;
-          if ((await d.apply(entitlement, at, detail, mode)) === false) return "stale" as const;
+          const wrote = await d.apply(entitlement, at, detail, mode);
+          if (wrote === "deleted") { refused.add(entitlement.userId); return "stale" as const; }
+          if (wrote === false) return "stale" as const;
           await d.ledger.setLastAppliedAt(entitlement.userId, at, scope);
           return "applied" as const;
         });
-        log({ kind: outcome === "stale" ? "stale" : "applied", eventType, webhookId, userId: safeOrUndefined(entitlement.userId), plan: entitlement.plan });
+        if (!refused.has(entitlement.userId)) log({ kind: outcome === "stale" ? "stale" : "applied", eventType, webhookId, userId: safeOrUndefined(entitlement.userId), plan: entitlement.plan });
       }
       if (decision.kind === "unknown_product") {
         await d.ledger.release(verified.id);   // not done: Dodo's retry gets another go once the table is fixed
         log({ kind: "unknown_product", eventType, webhookId, productId: decision.productId || undefined });
-        return answer(503, "unknown_product", decision.message);
+        return await afterWrites(answer(503, "unknown_product", decision.message));
       }
-      return answer(200, outcome);
+      return await afterWrites(answer(200, outcome));
     } catch {
       // never log the error: it could carry a body, an email or a secret
       await d.ledger.release(verified.id).catch(() => {});
@@ -581,13 +641,14 @@ export function createDodoWebhook(d: DodoWebhookDeps): (req: Request) => Promise
 
 /** Payments and subscription events both carry the checkout metadata and the Dodo customer: remember which person that customer
  *  is, only when the metadata's owner id is signed (a static /buy/ link can name anyone). */
-async function learnLink(event: Record<string, unknown>, links: LinkBook, log: (e: SafeDodoEvent) => void, eventType: string | undefined, webhookId: string | undefined, ownerSecret: string | undefined): Promise<void> {
+async function learnLink(event: Record<string, unknown>, links: LinkBook, log: (e: SafeDodoEvent) => void, eventType: string | undefined, webhookId: string | undefined, ownerSecret: string | undefined): Promise<string | null> {
   const type = event.type, data = obj(event.data);
-  if (!data || typeof type !== "string" || !(type === "payment.succeeded" || type.startsWith("subscription."))) return;
+  if (!data || typeof type !== "string" || !(type === "payment.succeeded" || type.startsWith("subscription."))) return null;
   const userId = await signedOwner(data, ownerSecret), customerId = str(obj(data.customer)?.customer_id);
-  if (!userId || !customerId) return;
+  if (!userId || !customerId) return null;
   const known = await links.get(customerId);
   // A link marked deleted (its account was deleted) is given to the person this event names: Dodo can reuse a customer by email.
-  if (known === null || isDeletedMarker(known)) { await links.set(customerId, userId); log({ kind: "link_learned", eventType, webhookId, userId: safeOrUndefined(userId) }); }
-  else if (known !== userId) log({ kind: "link_conflict", eventType, webhookId, userId: safeOrUndefined(userId) });
+  if (known === null || isDeletedMarker(known)) { await links.set(customerId, userId); log({ kind: "link_learned", eventType, webhookId, userId: safeOrUndefined(userId) }); return userId; }
+  if (known !== userId) log({ kind: "link_conflict", eventType, webhookId, userId: safeOrUndefined(userId) });
+  return null;
 }

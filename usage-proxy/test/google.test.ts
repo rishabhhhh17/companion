@@ -173,6 +173,9 @@ describe("the sign in route", () => {
   });
   test("a suspended owner is refused with 403 and given nothing", async () => {
     const r = rig();
+    // Final round of audit run 2, finding 4: only an owner someone is in can be suspended (a deleted one cannot), so the
+    // person signs in once first.
+    expect((await r.signIn({ idToken: await r.fresh() })).status).toBe(200);
     await r.store.suspendOwner("google:109876543210", { at: NOW });
     const before = JSON.stringify(r.store.dump());
     const res = await r.signIn({ idToken: await r.fresh() });

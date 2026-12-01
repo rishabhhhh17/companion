@@ -1,0 +1,5 @@
+// Security audit run 2, finding 4, close round 3: the full random ordering fuzz, 400 orderings of each shape. Not in the
+// normal suite (it takes minutes). Run it with `bun test ./test/audit-run2-f4-close3-fuzz.slow.ts`.
+import { fuzzShapes } from "./f4-close3-fuzz.ts";
+
+fuzzShapes(400, "slow fuzz");

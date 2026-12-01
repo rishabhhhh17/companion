@@ -1,6 +1,7 @@
 // A small fake of the Durable Object API that store-do.ts uses: a namespace that makes one object per name, and storage whose
 // every call yields first, the way a real call can let other work run in between. Each object is kept, so two "server
 // instances" (two DurableStore values) on one namespace share the same objects, as they would on Cloudflare.
+import { createHash } from "node:crypto";
 import { StoreObject, type NamespaceLike, type StorageLike } from "../src/store-do.ts";
 
 const yieldNow = () => new Promise<void>((r) => setTimeout(r, 0));
@@ -41,9 +42,13 @@ export class FakeNamespace implements NamespaceLike<{ name: string }> {
     };
   }
   /** Everything every object holds, in a fixed order, for tests that check what is kept. An object that holds nothing is left
-   *  out: on Cloudflare an object with no stored data keeps nothing. */
+   *  out: on Cloudflare an object with no stored data keeps nothing. Audit run 2, finding 4, tombstone round: an owner object
+   *  is labelled by a one way id made from its name, as Cloudflare finds it (idFromName), never by the name itself, because
+   *  the name is never stored. So a deleted owner's tombstone is seen as what it is, one key under an id, and a Google id in
+   *  any stored key or value is still caught. */
   dump() {
-    return [...this.objects].filter(([, o]) => o.storage.data.size > 0).sort(([a], [b]) => (a < b ? -1 : 1)).map(([name, o]) => [name, [...o.storage.data].sort(([a], [b]) => (a < b ? -1 : 1))]);
+    const label = (name: string) => (name.startsWith("owner:") ? `owner#${createHash("sha256").update(name).digest("hex").slice(0, 32)}` : name);
+    return [...this.objects].filter(([, o]) => o.storage.data.size > 0).map(([name, o]): [string, unknown[]] => [label(name), [...o.storage.data].sort(([a], [b]) => (a < b ? -1 : 1))]).sort(([a], [b]) => (a < b ? -1 : 1));
   }
   storageOf(name: string) { return this.objects.get(name)?.storage; }
   /** The object's storage, made now if it does not exist yet (for a test that writes a starting state). */
@@ -54,3 +59,7 @@ export class FakeNamespace implements NamespaceLike<{ name: string }> {
     return o;
   }
 }
+
+/** Audit run 2, finding 4, tombstone round: what an owner object holds besides the tombstone a finished delete leaves in it
+ *  (store-do.ts TOMB). A deleted owner's object holds nothing else. */
+export const besideTomb = (st: { data: Map<string, unknown> } | undefined): string[] => [...(st?.data.keys() ?? [])].filter((k) => k !== "tomb");

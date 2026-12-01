@@ -204,8 +204,9 @@ export interface Store {
   /** Every owner id we hold, for finding who an opaque user id belongs to. */
   listOwnerIds(): Promise<string[]>;
   /** Cut one person off: every token of theirs stops working at once, and a new one cannot be issued until restoreOwner.
-   *  The block is its own flag, so a late payment event that writes a plan cannot lift it. */
-  suspendOwner(ownerId: string, info: { at: number; caseId?: string }): Promise<{ tokensRevoked: number; alreadySuspended: boolean }>;
+   *  The block is its own flag, so a late payment event that writes a plan cannot lift it. `gone`: the owner holds nobody (no
+   *  email, no token: a delete ran whole), so nothing was changed and nothing was logged. */
+  suspendOwner(ownerId: string, info: { at: number; caseId?: string }): Promise<{ tokensRevoked: number; alreadySuspended: boolean; gone?: boolean }>;
   /** Lift the block so a new token can be issued. Old tokens stay dead (the person signs in again). False if not suspended. */
   restoreOwner(ownerId: string, info: { at: number; caseId?: string }): Promise<boolean>;
   isSuspended(ownerId: string): Promise<boolean>;
@@ -218,7 +219,7 @@ export interface Store {
   grantedPlanOf?(ownerId: string): Promise<string | null>;
   /** Write the plan a payment event gave an owner (every token of theirs that still works). With `at` (the event's time, ms),
    *  an event older than one already applied changes nothing, in the same step, and the answer is false. */
-  setOwnerPlan?(ownerId: string, plan: OwnerPlan, at?: number): Promise<boolean>;
+  setOwnerPlan?(ownerId: string, plan: OwnerPlan, at?: number): Promise<boolean | "deleted">;
   suspensions(): Promise<SuspensionRecord[]>;
   /** M116: keep a new sign in token's hash, the owner's email (replacing an older one) and the nonce as used, all in one write.
    *  False, and nothing written, when that nonce was used before (and has not run out). */
@@ -232,16 +233,21 @@ export interface Store {
   dropAllTokens(ownerId: string): Promise<number>;
   /** M116 step 4: write one subscription's state from a Dodo event, and the owner's plan as the best of their subscriptions, in
    *  one step. False, and nothing written, when this subscription already has a newer event. Saves `customerId` (with its
-   *  `customerMode`, test when missing) when given. */
-  applySubscription(ownerId: string, subscriptionId: string, change: SubChange, at: number): Promise<boolean>;
+   *  `customerMode`, test when missing) when given. Audit run 2, finding 4, tombstone round: "deleted", and nothing written,
+   *  when the owner's account was deleted (its tombstone, checked in the same step as the write). A caller takes that as final. */
+  applySubscription(ownerId: string, subscriptionId: string, change: SubChange, at: number): Promise<boolean | "deleted">;
+  /** Audit run 2, finding 4, fix round 4: a Dodo event for this subscription, at `at`, was refused because the owner's account
+   *  is deleted. Its time is kept on the tombstone (only the time, by subscription id), so after a fresh sign in an older event
+   *  for the same subscription is still stale. Writes nothing for an owner that is not deleted. */
+  noteRefusedSub?(ownerId: string, subscriptionId: string | null, at: number): Promise<void>;   // null: an event with no subscription id
   /** M116: the owner's email, Dodo customer id, subscriptions and report credits. Reads only. */
   billingOf(ownerId: string): Promise<Billing>;
   /** M116: keep the Dodo customer id on the owner (from a payment whose signed metadata names them), with the mode it came from.
    *  A customer id already saved for that mode is never replaced (audit run 2, finding 1). */
-  saveCustomer(ownerId: string, customerId: string, mode?: DodoMode): Promise<void>;
+  saveCustomer(ownerId: string, customerId: string, mode?: DodoMode): Promise<void | "deleted">;
   /** M116: one report credit for this payment_id, kept with the Dodo mode it was paid in (missing: test). "known" when that payment was seen before (a retry, or one refunded since),
    *  or was refunded or lost in a dispute before it arrived: then the credit is kept as removed, never given. */
-  addReport(ownerId: string, paymentId: string, at: number, mode?: DodoMode): Promise<"added" | "known">;
+  addReport(ownerId: string, paymentId: string, at: number, mode?: DodoMode): Promise<"added" | "known" | "deleted">;
   /** M116: take back an unused credit (a full refund or a lost dispute). The owner is found by the payment_id. For a payment
    *  not seen yet ("unknown"), a marker is kept by payment_id, so the payment's credit, if it comes later, is never given. */
   removeReport(paymentId: string, at?: number): Promise<ReportRemoved>;
@@ -254,9 +260,12 @@ export interface Store {
    *  payment's owner, become DELETED_PREFIX + key). With `liveNow` (Dodo is live), a test mode subscription does not refuse it. Keeps the suspension log lines, with DELETED_PREFIX + key in place of the
    *  owner id, and one line under `key` (deleted.ts) until its `until`. */
   deleteAccount(ownerId: string, a: { key: string; now: number; hash?: string; liveNow?: boolean }): Promise<Deleted>;
-  /** True while the owner's account is deleted: the line under `key` is kept (it goes at its `until`) and the owner has not
-   *  signed in again. */
-  isDeletedOwner(ownerId: string, key: string, now: number): Promise<boolean>;
+  /** True while the owner's account is deleted and they have not signed in again. Audit run 2, finding 4, tombstone round: a
+   *  finished delete leaves a tombstone on the owner that never goes, so this stays true after the line's `until`. */
+  isDeletedOwner(ownerId: string, key: string, now: number, refused?: RefusedEvent): Promise<boolean>;
+  /** Audit run 2, finding 4, close round 4: these report payments' owner becomes `marker` (a deleted account's), only where it
+   *  is still `ownerId`, so a payment written after the account's delete keeps no Google id. */
+  forgetReportOwners?(ownerId: string, paymentIds: string[], marker: string): Promise<void>;
   /** M116 step 5 review: up to `limit` owner ids after the cursor `after` (none: from the start), in the order they came. */
   ownerPage(a: { after?: number; limit: number }): Promise<OwnerPage>;
   /** M116 step 5 review: keep one refund line for the operator (the same id twice is kept once). */
@@ -273,6 +282,17 @@ export interface Store {
   /** Pull the platform's release at once. False when there is none (or it was already stopped). */
   stopRelease(platform: string): Promise<boolean>;
   releases(): Promise<[string, Release][]>;
+}
+
+/** Audit run 2, finding 4, fix round 4: the Dodo subscription event a deleted check is for (`subscriptionId` null: the event
+ *  has none). When the owner is found deleted, the store keeps its time on the tombstone in the same step as the check. */
+export type RefusedEvent = { subscriptionId: string | null; at: number };
+/** The in memory store's tombstone for an owner: a one way tag of the owner id (SHA-256 under its own label), so the set of
+ *  deleted owners holds no Google id. Like a Durable Object's id made from its name, it says nothing to anyone who does not
+ *  already know the id. */
+export async function tombTag(ownerId: string): Promise<string> {
+  const digest = new Uint8Array(await crypto.subtle.digest("SHA-256", new TextEncoder().encode(`squibby-tomb-v1\0${ownerId}`)));
+  return [...digest].map((x) => x.toString(16).padStart(2, "0")).join("");
 }
 
 export class MemoryStore implements Store {
@@ -296,8 +316,48 @@ export class MemoryStore implements Store {
   #carry = new Map<string, Carry>();
   #releases = new Map<string, Release>();
   #refunds = new Map<string, RefundNeeded>();
+  /** Audit run 2, finding 4, tombstone round: owners whose account a finished delete removed, kept for good, as the durable
+   *  store keeps a tombstone in the owner object. Kept as tombTag(owner id), never the Google id itself, the way a Durable
+   *  Object is found by an id made from its name. Every method that writes for an owner takes the tag first, then checks and
+   *  writes with no await in between (#alive). */
+  #tombs = new Set<string>();
+  /** Fix round 3: each subscription's newest event time, kept with the tombstone (by tombTag), as the durable tombstone keeps
+   *  it. A fresh sign in brings the account back with no subscriptions, and an older event for one cancelled before the
+   *  delete must still be stale. Only times, by subscription id. */
+  #tombSubs = new Map<string, Map<string, number>>();
+  /** Fix round 4: the owner's plan time (the order of events with no subscription id), kept with the tombstone by tombTag. */
+  #tombPlanAt = new Map<string, number>();
   records: UsageRecord[] = [];
-  addUser(hash: string, u: User) { this.#users.set(hash, u); }
+  /** Deleted: tombstoned, and nobody signed in (a fresh sign in brings the account back; the tombstone stays). */
+  #dead(tag: string, ownerId: string) { return this.#tombs.has(tag) && !this.#present(ownerId); }
+  /** Tombstone round, fix round 4: the only safe shape for a write. The check and `write` run in the same synchronous step,
+   *  after the last await (the tag's digest), so no delete can run between them. It used to await a check and then write:
+   *  that await left a microtask between the check and the write, and a delete whose own digest resolved at the same moment
+   *  ran whole in it, so the write landed on the deleted owner. With no tombstones at all there is no await either, so the
+   *  check and the write are one step from the call itself. */
+  async #alive<T>(ownerId: string, dead: T, write: () => T): Promise<T> {
+    if (this.#tombs.size === 0) return write();
+    const tag = await tombTag(ownerId);
+    return this.#dead(tag, ownerId) ? dead : write();
+  }
+  /** Fix round 4: a subscription event refused because the owner is deleted still tells us Dodo's order. Its time goes on the
+   *  tombstone, in the same step as the refusal, so an older event for that subscription stays stale after a fresh sign in. */
+  #raiseTombSub(tag: string, subscriptionId: string | null, at: number) {
+    if (!this.#tombs.has(tag) || !Number.isFinite(at)) return;
+    if (subscriptionId === null) { this.#tombPlanAt.set(tag, Math.max(at, this.#tombPlanAt.get(tag) ?? -Infinity)); return; }
+    const kept = this.#tombSubs.get(tag) ?? new Map<string, number>();
+    kept.set(subscriptionId, Math.max(at, kept.get(subscriptionId) ?? 0));
+    this.#tombSubs.set(tag, kept);
+  }
+  /** Fix round 4: the webhook refused this subscription's event before any write (the owner was already deleted). */
+  async noteRefusedSub(ownerId: string, subscriptionId: string | null, at: number) {
+    if (this.#tombs.size === 0) return;
+    this.#raiseTombSub(await tombTag(ownerId), subscriptionId, at);
+  }
+  addUser(hash: string, u: User): void | Promise<void> {
+    if (this.#tombs.size === 0) { this.#users.set(hash, u); return; }
+    return tombTag(u.id).then((tag) => { if (this.#dead(tag, u.id)) throw new Error("That account was deleted."); this.#users.set(hash, u); });
+  }
   setSpent(userId: string, now: number, s: Spent) { this.#spent.set(`${userId}|d|${dayKey(now)}`, s.day); this.#spent.set(`${userId}|m|${monthKey(now)}`, s.month); }
   async userByTokenHash(hash: string): Promise<User | null> {
     const u = this.#users.get(hash) ?? null;
@@ -335,16 +395,26 @@ export class MemoryStore implements Store {
     for (const [hash, u] of this.#users) if (u.id === ownerId) { if (u.status !== "revoked") n++; this.#users.delete(hash); }
     return n;
   }
-  async setOwnerPlan(ownerId: string, plan: OwnerPlan, at?: number) {
-    const was = this.#plans.get(ownerId);
-    if (at !== undefined && was?.at !== undefined && at < was.at) return false;
-    this.#plans.set(ownerId, { plan, at: at !== undefined ? Math.max(at, was?.at ?? 0) : was?.at });
-    return true;
+  async setOwnerPlan(ownerId: string, plan: OwnerPlan, at?: number): Promise<boolean | "deleted"> {
+    // Fix round 4: the only await is the tag; a refusal keeps this event's time on the tombstone, in the same step.
+    const tag = this.#tombs.size ? await tombTag(ownerId) : undefined;
+    if (tag !== undefined && this.#dead(tag, ownerId)) { if (at !== undefined) this.#raiseTombSub(tag, null, at); return "deleted"; }
+    {
+      const was = this.#plans.get(ownerId), before = tag !== undefined ? this.#tombPlanAt.get(tag) : undefined;
+      if (at !== undefined && was?.at !== undefined && at < was.at) return false;
+      if (at !== undefined && before !== undefined && at < before) return false;   // older than one from before a delete
+      this.#plans.set(ownerId, { plan, at: at !== undefined ? Math.max(at, was?.at ?? 0) : was?.at });
+      return true;
+    }
   }
   async applySubscription(ownerId: string, subscriptionId: string, change: SubChange, at: number) {
+    // Fix round 4: the only await is the tag; from the check to the last write nothing waits (see #alive). A refusal keeps
+    // this event's time on the tombstone, in the same step.
+    const tag = this.#tombs.size || this.#tombSubs.size ? await tombTag(ownerId) : undefined;
+    if (tag !== undefined && this.#dead(tag, ownerId)) { this.#raiseTombSub(tag, subscriptionId, at); return "deleted" as const; }
     const subs = this.#subs.get(ownerId) ?? new Map<string, Sub>();
-    const was = subs.get(subscriptionId);
-    if (was && at < was.at) return false;
+    const was = subs.get(subscriptionId), before = tag !== undefined ? this.#tombSubs.get(tag)?.get(subscriptionId) : undefined;
+    if ((was && at < was.at) || (before !== undefined && at < before)) return false;
     subs.set(subscriptionId, keptSub(change, at, was));
     this.#subs.set(ownerId, subs);
     if (change.customerId) this.#customers.set(ownerId, { id: change.customerId, mode: change.customerMode ?? "test" });
@@ -358,12 +428,19 @@ export class MemoryStore implements Store {
       subs: [...(this.#subs.get(ownerId) ?? [])].map(([k, v]): [string, Sub] => [k, { ...v }]),
       reports: [...(this.#reports.get(ownerId) ?? [])].map(([k, v]): [string, ReportCredit] => [k, { ...v }]) };
   }
-  async saveCustomer(ownerId: string, customerId: string, mode: DodoMode = "test") {
-    if (this.#customers.get(ownerId)?.mode === mode) return;   // never replaces a saved id of the same mode (audit run 2, finding 1)
-    this.#customers.set(ownerId, { id: customerId, mode });
+  saveCustomer(ownerId: string, customerId: string, mode: DodoMode = "test"): Promise<void | "deleted"> {
+    return this.#alive<void | "deleted">(ownerId, "deleted", () => {
+      if (this.#customers.get(ownerId)?.mode === mode) return;   // never replaces a saved id of the same mode (audit run 2, finding 1)
+      this.#customers.set(ownerId, { id: customerId, mode });
+    });
   }
-  async addReport(ownerId: string, paymentId: string, at: number, mode?: DodoMode) {
-    const owner = this.#reportOwners.get(paymentId) ?? ownerId;   // a payment belongs to whoever it was first seen for
+  async addReport(ownerId: string, paymentId: string, at: number, mode?: DodoMode): Promise<"added" | "known" | "deleted"> {
+    const first = this.#reportOwners.get(paymentId) ?? ownerId;   // a payment belongs to whoever it was first seen for
+    const tag = this.#tombs.size ? await tombTag(first) : undefined;
+    // Fix round 4: read again after the await; if the payment's owner changed meanwhile, start over with the new one.
+    const owner = this.#reportOwners.get(paymentId) ?? ownerId;
+    if (owner !== first) return this.addReport(ownerId, paymentId, at, mode);
+    if (tag !== undefined && this.#dead(tag, owner)) return "deleted" as const;
     this.#reportOwners.set(paymentId, owner);
     const list = this.#reports.get(owner) ?? new Map<string, ReportCredit>();
     if (list.has(paymentId)) return "known" as const;
@@ -373,7 +450,11 @@ export class MemoryStore implements Store {
     return early ? "known" as const : "added" as const;
   }
   async removeReport(paymentId: string): Promise<ReportRemoved> {
-    const ownerId = this.#reportOwners.get(paymentId), c = ownerId ? this.#reports.get(ownerId)?.get(paymentId) : undefined;
+    const first = this.#reportOwners.get(paymentId);
+    const tag = first && this.#tombs.size ? await tombTag(first) : undefined;
+    const ownerId = this.#reportOwners.get(paymentId);
+    if (ownerId !== first) return this.removeReport(paymentId);   // fix round 4: the owner changed during the await
+    const gone = !!ownerId && tag !== undefined && this.#dead(tag, ownerId), c = ownerId && !gone ? this.#reports.get(ownerId)?.get(paymentId) : undefined;
     if (!ownerId || !c) { this.#removedEarly.add(paymentId); return { result: "unknown" }; }
     if (c.state === "used") return { result: "used", ownerId };
     if (c.state === "removed") return { result: "already", ownerId };
@@ -381,6 +462,7 @@ export class MemoryStore implements Store {
     return { result: "removed", ownerId };
   }
   async useReport(ownerId: string, a: { now: number; useId?: string; liveNow?: boolean }): Promise<ReportUse> {
+    if (this.#tombs.size && this.#dead(await tombTag(ownerId), ownerId)) return { ok: false };   // nothing waits after this
     const list = this.#reports.get(ownerId) ?? new Map<string, ReportCredit>();
     const spendable = (c: ReportCredit) => c.state === "unused" && countsNow(c, a.liveNow === true);
     const unused = () => [...list.values()].filter(spendable).length;
@@ -394,11 +476,14 @@ export class MemoryStore implements Store {
     return { ok: true, left: unused() };
   }
   async deleteAccount(ownerId: string, a: { key: string; now: number; hash?: string; liveNow?: boolean }): Promise<Deleted> {
+    const tag = await tombTag(ownerId);   // first: from here to the end nothing waits, so the delete is one step
     if (a.hash !== undefined && this.#users.get(a.hash)?.id !== ownerId) return { ok: false, why: "gone" };
     if (this.#suspended.has(ownerId)) return { ok: false, why: "suspended" };
     if ([...(this.#subs.get(ownerId)?.values() ?? [])].some((x) => chargeableSub(x, a.liveNow === true))) return { ok: false, why: "live_sub" };
     if ((this.#running.get(ownerId) ?? 0) > 0) return { ok: false, why: "busy" };
-    const booked = { day: this.#spent.get(`${ownerId}|d|${dayKey(a.now)}`) ?? 0, month: this.#spent.get(`${ownerId}|m|${monthKey(a.now)}`) ?? 0 };
+    // Money still held counts, as the durable line counts holds (deletedLineOf): deleting the account cannot wipe it.
+    const held = this.#held.get(ownerId) ?? 0;
+    const booked = { day: (this.#spent.get(`${ownerId}|d|${dayKey(a.now)}`) ?? 0) + held, month: (this.#spent.get(`${ownerId}|m|${monthKey(a.now)}`) ?? 0) + held };
     const carried = carriedFor(this.#carry.get(ownerId), a.now);
     const nonces: [string, number][] = [...(this.#nonces.get(ownerId) ?? [])].filter(([, until]) => until >= a.now);
     this.#pruneDeleted(a.now);
@@ -406,16 +491,36 @@ export class MemoryStore implements Store {
     // The suspension log keeps its lines, under the same HMAC instead of the owner id (no Google id is kept).
     for (const l of this.#log) if (l.ownerId === ownerId) l.ownerId = `${DELETED_PREFIX}${a.key}`;
     for (const [hash, u] of this.#users) if (u.id === ownerId) this.#users.delete(hash);
+    const kept = this.#tombSubs.get(tag) ?? new Map<string, number>();
+    for (const [id, x] of this.#subs.get(ownerId) ?? []) kept.set(id, Math.max(x.at, kept.get(id) ?? 0));
+    if (kept.size) this.#tombSubs.set(tag, kept);
+    const planAt = this.#plans.get(ownerId)?.at;
+    if (planAt !== undefined) this.#tombPlanAt.set(tag, Math.max(planAt, this.#tombPlanAt.get(tag) ?? -Infinity));
+    this.#clearOwner(ownerId);
+    this.#tombs.add(tag);
+    return { ok: true, leftovers: 0 };
+  }
+  /** Everything kept for this owner, gone (the deleted line and the suspension log are not the owner's). */
+  #clearOwner(ownerId: string) {
     for (const m of [this.#emails, this.#nonces, this.#plans, this.#subs, this.#customers, this.#reports, this.#carry, this.#running, this.#held]) m.delete(ownerId);
+    this.#suspended.delete(ownerId);
     for (const [p, o] of this.#reportOwners) if (o === ownerId) this.#reportOwners.delete(p);
     for (const [id, x] of this.#started) if (x.userId === ownerId) this.#started.delete(id);
     for (const k of this.#spent.keys()) if (k.startsWith(`${ownerId}|`)) this.#spent.delete(k);
     this.records = this.records.filter((r) => r.userId !== ownerId);
-    return { ok: true, leftovers: 0 };
   }
-  async isDeletedOwner(ownerId: string, key: string, now: number) {
+  // Audit run 2, finding 4, close round 4: a deleted owner is cleared of whatever a late step wrote onto it after the delete
+  // (a Dodo webhook whose deleted check ran just before it), as owner.present does in the durable store.
+  async isDeletedOwner(ownerId: string, key: string, now: number, refused?: RefusedEvent) {
+    const tag = await tombTag(ownerId);
     this.#pruneDeleted(now);
-    return this.#deleted.has(key) && !this.#emails.has(ownerId) && ![...this.#users.values()].some((u) => u.id === ownerId);
+    const deleted = (this.#tombs.has(tag) || this.#deleted.has(key)) && !this.#present(ownerId);
+    if (deleted) this.#clearOwner(ownerId);
+    if (deleted && refused) this.#raiseTombSub(tag, refused.subscriptionId, refused.at);   // fix round 4: in the same step
+    return deleted;
+  }
+  async forgetReportOwners(ownerId: string, paymentIds: string[]) {
+    for (const p of paymentIds) if (this.#reportOwners.get(p) === ownerId) this.#reportOwners.delete(p);
   }
   /** Lines past their `until` go. */
   #pruneDeleted(now: number) { for (const [k, l] of this.#deleted) if (!deletedLineLive(l, now)) this.#deleted.delete(k); }
@@ -463,7 +568,11 @@ export class MemoryStore implements Store {
   }
   async suspensions() { return this.#log.map((r) => ({ ...r })); }
   async suspendOwner(ownerId: string, info: { at: number; caseId?: string }) {
+    if (this.#tombs.size && this.#dead(await tombTag(ownerId), ownerId)) return { tokensRevoked: 0, alreadySuspended: false, gone: true };   // nothing waits after this
     if (this.#suspended.has(ownerId)) return { tokensRevoked: 0, alreadySuspended: true };
+    // Audit run 2, finding 4, final round: an owner with nobody in it (a delete ran whole after the operator found them) is
+    // not suspended and gets no log line, so nothing names a deleted owner and a later fresh sign in is not refused as paused.
+    if (!this.#present(ownerId)) return { tokensRevoked: 0, alreadySuspended: false, gone: true };
     let tokensRevoked = 0;
     for (const [hash, u] of this.#users) if (u.id === ownerId && u.status !== "revoked") { this.#users.set(hash, { ...u, status: "revoked" }); tokensRevoked++; }
     this.#suspended.add(ownerId);
@@ -471,7 +580,7 @@ export class MemoryStore implements Store {
     return { tokensRevoked, alreadySuspended: false };
   }
   async restoreOwner(ownerId: string, info: { at: number; caseId?: string }) {
-    if (!this.#suspended.delete(ownerId)) return false;
+    if ((this.#tombs.size && this.#dead(await tombTag(ownerId), ownerId)) || !this.#suspended.delete(ownerId)) return false;
     this.#log.push({ ownerId, kind: "restored", at: info.at, ...(info.caseId ? { caseId: info.caseId } : {}) });
     return true;
   }
@@ -481,15 +590,17 @@ export class MemoryStore implements Store {
     return { day: (this.#spent.get(`${userId}|d|${dayKey(now)}`) ?? 0) + held + carried.day, month: (this.#spent.get(`${userId}|m|${monthKey(now)}`) ?? 0) + held + carried.month };
   }
   // No await between the check and the hold, so two requests can never both pass on the same room.
-  async hold(userId: string, usd: number, now: number, limits: Plan) {
-    if (!budgetCheck(limits, this.#spentNow(userId, now), now).ok) return false;
-    this.#held.set(userId, (this.#held.get(userId) ?? 0) + usd);
-    return true;
+  hold(userId: string, usd: number, now: number, limits: Plan): Promise<boolean> {
+    return this.#alive(userId, false, () => {
+      if (!budgetCheck(limits, this.#spentNow(userId, now), now).ok) return false;
+      this.#held.set(userId, (this.#held.get(userId) ?? 0) + usd);
+      return true;
+    });
   }
   // No await between the checks and the taking, as in hold.
   async start(userId: string, a: StartAsk): Promise<Started> {
     // Audit run 2, finding 4 (re-attack round 2): the token the request was found by must still be this owner's.
-    if (a.hash !== undefined && this.#users.get(a.hash)?.id !== userId) return { ok: false, why: "gone" };
+    if ((this.#tombs.size && this.#dead(await tombTag(userId), userId)) || (a.hash !== undefined && this.#users.get(a.hash)?.id !== userId)) return { ok: false, why: "gone" };   // nothing waits after this
     const recent = (this.#recent.get(userId) ?? []).filter((t) => a.now - t < MINUTE_MS);
     if (a.perMinute !== undefined && recent.length >= a.perMinute) return { ok: false, why: "rate", retryAfterMs: MINUTE_MS - (a.now - recent[0]) };
     let fit: { usd: number; maxTokens?: number } = { usd: a.usd };
@@ -509,26 +620,29 @@ export class MemoryStore implements Store {
   }
   // Audit run 2, finding 4 (re-attack round 2): a request started on this owner books (a delete clears what was started); any
   // other booking lands only on an owner someone is in, never on a deleted one.
+  // Tombstone round, fix round 3: one check, then every write with no await in between (it used to await end() and unhold(),
+  // and a delete ran whole in that wait, so the record was booked onto the deleted owner).
   async finish(userId: string, a: FinishAsk) {
+    if (this.#tombs.size && this.#dead(await tombTag(userId), userId)) return;   // nothing waits after this
     const was = this.#started.get(a.id), mine = !!was && was.userId === userId;
     if (was && mine) {
       this.#started.delete(a.id);
-      await this.end(userId);
-      if (was.usd > 0) await this.unhold(userId, was.usd);
+      this.#running.set(userId, Math.max(0, (this.#running.get(userId) ?? 0) - 1));
+      if (was.usd > 0) this.#held.set(userId, Math.max(0, (this.#held.get(userId) ?? 0) - was.usd));
     }
     if (a.record && (mine || this.#present(a.record.userId))) this.#book(a.record);
   }
-  async unhold(userId: string, usd: number) { this.#held.set(userId, Math.max(0, (this.#held.get(userId) ?? 0) - usd)); }
-  async record(r: UsageRecord) { this.#book(r); }
+  unhold(userId: string, usd: number): Promise<void> { return this.#alive(userId, undefined, () => { this.#held.set(userId, Math.max(0, (this.#held.get(userId) ?? 0) - usd)); }); }
+  record(r: UsageRecord): Promise<void> { return this.#alive(r.userId, undefined, () => { this.#book(r); }); }
   /** Is anyone here (an email or a token)? A deleted account holds nothing. */
   #present(ownerId: string) { return this.#emails.has(ownerId) || [...this.#users.values()].some((u) => u.id === ownerId); }
   #book(r: UsageRecord) {
     this.records.push(r);
     for (const k of [`${r.userId}|d|${dayKey(r.at)}`, `${r.userId}|m|${monthKey(r.at)}`]) this.#spent.set(k, (this.#spent.get(k) ?? 0) + r.usd);
   }
-  async begin(userId: string, max: number) { const n = this.#running.get(userId) ?? 0; if (n >= max) return false; this.#running.set(userId, n + 1); return true; }
-  async end(userId: string) { this.#running.set(userId, Math.max(0, (this.#running.get(userId) ?? 0) - 1)); }
+  begin(userId: string, max: number): Promise<boolean> { return this.#alive(userId, false, () => { const n = this.#running.get(userId) ?? 0; if (n >= max) return false; this.#running.set(userId, n + 1); return true; }); }
+  end(userId: string): Promise<void> { return this.#alive(userId, undefined, () => { this.#running.set(userId, Math.max(0, (this.#running.get(userId) ?? 0) - 1)); }); }
   inFlight(userId: string) { return this.#running.get(userId) ?? 0; }
   /** Everything held, for a test that checks no text or secret is among it. */
-  dump() { return { users: [...this.#users], emails: [...this.#emails], nonces: [...this.#nonces].map(([o, m]) => [o, [...m]]), suspended: [...this.#suspended], plans: [...this.#plans], subs: [...this.#subs].map(([o, m]) => [o, [...m]]), customers: [...this.#customers], removedEarly: [...this.#removedEarly], reports: [...this.#reports].map(([o, m]) => [o, [...m]]), reportOwners: [...this.#reportOwners], deleted: [...this.#deleted], refunds: [...this.#refunds], carry: [...this.#carry], releases: [...this.#releases], log: this.#log, spent: [...this.#spent], running: [...this.#running], held: [...this.#held], records: this.records }; }
+  dump() { return { users: [...this.#users], emails: [...this.#emails], nonces: [...this.#nonces].map(([o, m]) => [o, [...m]]), suspended: [...this.#suspended], plans: [...this.#plans], subs: [...this.#subs].map(([o, m]) => [o, [...m]]), customers: [...this.#customers], removedEarly: [...this.#removedEarly], reports: [...this.#reports].map(([o, m]) => [o, [...m]]), reportOwners: [...this.#reportOwners], deleted: [...this.#deleted], refunds: [...this.#refunds], carry: [...this.#carry], releases: [...this.#releases], log: this.#log, tombs: [...this.#tombs], tombSubs: [...this.#tombSubs].map(([t, m]) => [t, [...m]]), tombPlanAt: [...this.#tombPlanAt], spent: [...this.#spent], running: [...this.#running], held: [...this.#held], records: this.records }; }
 }

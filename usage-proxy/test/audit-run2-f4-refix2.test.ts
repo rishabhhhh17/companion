@@ -14,7 +14,7 @@ import { deletedKey, type DeletedLine } from "../src/deleted.ts";
 import { checkNonce, makeNonce } from "../src/nonce.ts";
 import { newToken } from "../src/tokens.ts";
 import { dayKey, monthKey } from "../src/plans.ts";
-import { FakeNamespace } from "./fake-do.ts";
+import { FakeNamespace, besideTomb } from "./fake-do.ts";
 import { FakeDurableStore, type TestStore } from "./stores.ts";
 
 const realFetch = globalThis.fetch;
@@ -187,7 +187,7 @@ describe("finding 4, re-attack round 2: a request whose hold no longer keeps a d
     expect(lineOf(store.fake, key)?.monthUsd).toBeCloseTo(0.5, 6);
     await store.finish(OWNER_ID, { id: "r1", now: later + 1, record: rec(0.2, later + 1) });
     expect(store.records).toEqual([]);
-    expect([...(store.fake.storageOf(OWNER(OWNER_ID))?.data.keys() ?? [])]).toEqual([]);
+    expect(besideTomb(store.fake.storageOf(OWNER(OWNER_ID)))).toEqual([]);
     const t2 = await newToken();
     expect(await store.signIn(t2.hash, FREE, { email: "a@x", nonceId: "n2", nonceUntil: later + 600_000, now: later + 2, deletedKey: key })).toBe(true);
     expect((await store.spent(OWNER_ID, later + 3)).month).toBeCloseTo(0.5, 6);
