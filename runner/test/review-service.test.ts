@@ -791,7 +791,8 @@ describe("M123 (F33): the ask typed on the done card", () => {
     t.change({ "src/App.tsx": "export const title = 'Hi';\n" });
     await t.until(() => t.of("review.batch").length === 1);
     await t.svc.handle(t.cmd("review.now", { batch: t.of("review.batch")[0].batch, proof: true }) as never);
-    expect(seen).toEqual([{ asked: true }]);
+    // M128: the batch's files always go with it, so the check can open the pages they reach; no ask, no promises.
+    expect(seen).toEqual([{ asked: true, changed: ["src/App.tsx"] }]);
     expect(t.of("review.result")[0].promises).toBeUndefined();
   });
 });
