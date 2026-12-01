@@ -44,7 +44,7 @@ export type ApprovalCard = { id: string; agent: string; title: string; risk: str
 // M58: needs "signIn" when the browser check stopped at a sign in wall (the person's turn, never proven). of: the task's
 // tries for one approach (work.tries), as the engine said it, for "Try 1 of 3".
 export type ProofLine = { rung: string; label: string; status: "running" | "passed" | "failed" | "skipped"; detail: string; summary?: string; problem?: Problem; ms?: number; runs?: { command: string; exit: number }[]; needs?: "signIn" };
-export type ProofState = { steps: ProofLine[]; verdict?: string; tries: number; of?: number; /** M75 */ privateOpen?: string[] };
+export type ProofState = { steps: ProofLine[]; verdict?: string; tries: number; of?: number; /** M75 */ privateOpen?: string[]; /** M128: pages the change reaches that the check opened. */ reached?: { route: string; status: "opened" | "broken" | "needs_sign_in" }[] };
 // changedAt: the first changed line ("Show me what changed"). repeat: the same small change made in two places (your turn).
 export type ChangeAt = { file: string; line: number; lineText: string };
 export type Repeat = { first: ChangeAt; second: ChangeAt; was: string; now: string };
@@ -1185,7 +1185,8 @@ function reduceRest(m: Model, e: Ev): Model {
       if (!m.task) return m;
       const steps: ProofLine[] = (m.task.proof?.steps ?? []).length ? m.task.proof!.steps : (e.steps ?? []).map((s: any) => ({ rung: s.rung, label: s.label, status: s.status, detail: s.detail ?? "", ...stepExtras(s) }));
       const privateOpen = Array.isArray(e.privateOpen) ? e.privateOpen.filter((x: unknown) => typeof x === "string").slice(0, 5) as string[] : [];
-      return { ...m, ...(m.signIn?.agent === e.agent ? { signIn: null } : {}), task: { ...m.task, proof: { steps, verdict: e.verdict, tries: Number(e.tries ?? 1), ...(Number.isInteger(e.of) && e.of >= 1 ? { of: e.of } : {}), ...(privateOpen.length ? { privateOpen } : {}) } } };
+      const reached = Array.isArray(e.reached) ? (e.reached as unknown[]).filter((x): x is { route: string; status: "opened" | "broken" | "needs_sign_in" } => !!x && typeof x === "object" && typeof (x as { route?: unknown }).route === "string" && ["opened", "broken", "needs_sign_in"].includes(String((x as { status?: unknown }).status))).slice(0, 5).map((x) => ({ route: x.route, status: x.status })) : [];
+      return { ...m, ...(m.signIn?.agent === e.agent ? { signIn: null } : {}), task: { ...m.task, proof: { steps, verdict: e.verdict, tries: Number(e.tries ?? 1), ...(Number.isInteger(e.of) && e.of >= 1 ? { of: e.of } : {}), ...(privateOpen.length ? { privateOpen } : {}), ...(reached.length ? { reached } : {}) } } };
     }
     case "plan.ready": if (m.away[e.agent] !== undefined) return m;
       return { ...m, stepExplains: [], planCheckpoints: [], plan: { agent: e.agent, steps: (e.steps ?? []).map((x: any) => String(x.title)), truncated: !!e.truncated, estimateUsd: Number(e.estimateUsd ?? 0) }, drive: null, stuck: null, paused: null, task: null, receipt: null, error: null, notice: null };

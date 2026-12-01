@@ -619,6 +619,7 @@ export const S = {
     "notch.hint": "The quiet line under the notch's row when the moment has nothing of its own to say.",
     "notch.pill": "The words on the notch's button when nothing is waiting.",
     "history.thisWeek": "History and Now show what was caught in the last seven days, only when there is something.",
+    "check.reachedPages": "After the home page, the pages a change reaches are opened too.",
     "check.privatePages": "After the page check, private looking pages are opened once without a sign in.",
     "live.stripeMode": "Why is live broken? reads your Stripe webhooks in live mode, or in test mode.",
     "paste.showWhere": "After you copy words for your AI tool, a button rings its chat box. You paste them yourself.",
@@ -2143,6 +2144,11 @@ export const S = {
     failed: "That did not work, so what is behind the sign in is not proven.",
   },
   // M75: a private looking page opened with no sign in, on a task's result.
+  // M128: the pages a change reaches through imports, opened by the check after the home page.
+  reached: {
+    opened: (routes: readonly string[]) => `Also opened ${routes.length === 1 ? "1 page" : `${routes.length} pages`} this change reaches: ${routes.length === 1 ? routes[0] : `${routes.slice(0, -1).join(", ")} and ${routes.at(-1)}`}.`,
+    signIn: (routes: readonly string[]) => `${routes.join(", ")} ${routes.length === 1 ? "needs" : "need"} a sign in, so ${routes.length === 1 ? "it was" : "they were"} not opened.`,
+  },
   privateOpen: {
     where: (routes: readonly string[]) => `Opened without a sign in: ${routes.slice(0, 3).join(", ")}${routes.length > 3 ? ` and ${routes.length - 3} more` : ""}.`,
   },
@@ -2975,6 +2981,7 @@ export const S = {
     "review.strictness": { label: "How strict reviews are", help: `Quiet shows only what needs fixing first. Normal shows what is worth a look too, except the kinds you asked ${PRODUCT} not to flag in this project. Careful shows everything, those kinds too. A key in the code, a changed settings or key file, and data open to anyone or to every signed in account are always shown.`, also: ["review", "strict", "quiet", "careful", "noise", "flag", "Cursor", "Codex", "Claude Code"], options: { quiet: "Quiet", normal: "Normal", careful: "Careful" } },
     // M74 (your way): the behaviours that had no setting. Each keeps a fixed floor (S.floors).
     "spend.pauseAt": { label: "Pause a task that uses far more than usual", help: `When one task has used far more than a usual task here, ${PRODUCT} pauses it and asks: Keep going, Stop, or Undo what it did. Usual comes from this project's own tasks. Nothing runs while it asks.`, also: ["pause", "cost", "money", "spending", "budget", "keep going", "stuck", "loop", "usual", "expensive", "too much"], options: { off: "Off", "3": "At 3 times a usual task", "5": "At 5 times a usual task" } },
+    "check.reachedPages": { label: "Also check the pages a change reaches", help: `When a change touches a file other pages use, such as a shared cart or database file, ${PRODUCT} follows the imports and opens up to 3 of those pages in the hidden browser too, not only the home page. A page that breaks there fails the check. Off: only the home page is opened.`, also: ["pages", "imports", "reaches", "shared", "blast radius", "browser", "other pages", "checkout"] },
     "check.privatePages": { label: "Look for pages that should need a sign in", help: `In a project with a sign in, ${PRODUCT} opens pages that look private, such as a dashboard or settings page, once without signing in. It only reads them. One that opens is Worth a look.`, also: ["sign in", "login", "auth", "private", "dashboard", "admin", "security", "protected", "middleware", "open"] },
     "live.stripeMode": { label: "Stripe mode for Why is live broken?", help: `Which of your Stripe modes ${PRODUCT} reads when you ask why your live site is broken. Live is where real payments are. It reads through your own Stripe tool and only reads.`, also: ["stripe", "webhook", "payments", "live", "test mode", "broken"], options: { live: "Live", test: "Test" } },
     "paste.showWhere": { label: "Offer Show me where to paste", help: `After you copy words for your AI tool, Show me where to paste rings its chat box. It works with Cursor, the Claude app, ChatGPT and Lovable. It looks only when you press it, with the light on first. ${PRODUCT} asks for Accessibility the first time. It never types or pastes for you.`, also: ["paste", "chat box", "cursor", "claude", "chatgpt", "lovable", "ring", "where"] },

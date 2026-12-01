@@ -196,6 +196,7 @@
     { "key": "numbers.yours", "section": "numbers", "kind": "switch", "default": true, "scope": "app", "applies": ["pages"], "store": "settings", "live": true },
     { "key": "developer.tools", "section": "display", "kind": "switch", "default": false, "scope": "app", "applies": ["pages"], "store": "settings", "live": true },
     { "key": "check.privatePages", "section": "checks", "kind": "switch", "default": true, "scope": "project", "applies": ["runner"], "store": "settings", "live": true },
+    { "key": "check.reachedPages", "section": "checks", "kind": "switch", "default": true, "scope": "project", "applies": ["runner"], "store": "settings", "live": true },
     { "key": "live.stripeMode", "section": "checks", "kind": "choice", "default": "live", "options": ["live", "test"], "scope": "project", "applies": ["runner"], "store": "settings", "live": true },
     { "key": "ask.choices", "section": "home", "kind": "switch", "default": true, "scope": "app", "applies": ["pages"], "store": "settings", "live": true },
     { "key": "handoff.improve", "section": "home", "kind": "switch", "default": true, "scope": "app", "applies": ["pages"], "store": "settings", "live": true },

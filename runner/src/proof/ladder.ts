@@ -8,10 +8,14 @@ import type { CheckpointStore } from "../checkpoints.ts";
 import { tryPromises, type AskPromise, type PromiseOutcome } from "../review/promises.ts";
 import { browserCheck, knownSignIn, openWithoutSignIn, SIGN_IN_GAP, type BrowserOptions, type BrowserResult } from "./browser.ts";
 import { privateRoutes } from "./privatepages.ts";
+import { pagesReached, type ReachedPage } from "../pagereach.ts";
 /** M75: said on the browser step after the person's sign in carried the check past the wall. */
 export const SIGNED_IN_OK = "Checked again after your sign in.";
 const SIGNED_IN_AT = "After your sign in: ";
 /** M75: the browser step's line for private looking pages that opened with no sign in. */
+/** M128: the line the browser step adds for the reached pages it opened. */
+export const reachedLine = (routes: readonly string[]): string => `It also opened ${routes.length === 1 ? routes[0] : `${routes.slice(0, -1).join(", ")} and ${routes.at(-1)}`}, which this change reaches.`;
+export const REACHED_NO_TIME = "There was no time left to open the other pages this change reaches.";
 export const privateOpenLine = (routes: readonly string[]): string => `Worth a look: ${routes.slice(0, 3).join(", ")}${routes.length > 3 ? ` and ${routes.length - 3} more` : ""} opened without a sign in, though ${routes.length === 1 ? "it looks like a page" : "they look like pages"} that should need one.`;
 import { changesData, detectProject, withStartScript, type Detected } from "./detect.ts";
 import { installMode, SKIPPABLE, VIEWPORTS, type CheckSettings, type SkipName } from "./options.ts";
@@ -68,7 +72,10 @@ export type Verdict = "passed" | "passed_with_gaps" | "failed" | "nothing_to_che
 // (NO_ROOM). It says nothing about the project.
 export type Unclear = { rung: Rung; missing: boolean };
 export type CheckOutcome = { name: string; status: "passed" | "failed" | "missing" | "not_started" };
-export type LadderResult = { /** M75: private looking pages that opened without a sign in. */ openPrivate?: string[]; /** M123: what happened to each promise of the ask. */ promises?: PromiseOutcome[]; verdict: Verdict; steps: Step[]; failedAt?: Step; serverUrl?: string; shot?: import("./browser.ts").PageShot; gaps?: string[]; unclear?: Unclear[]; checks?: CheckOutcome[]; noRoom?: true };
+/** M128: one page the change reaches, opened after the home page: opened fine, broken (the check failed on it), or behind a
+ *  sign in (not opened, said, never a failure). */
+export type ReachedCheck = ReachedPage & { status: "opened" | "broken" | "needs_sign_in" };
+export type LadderResult = { /** M128: the pages the change reaches that the check opened. */ reached?: ReachedCheck[]; /** M75: private looking pages that opened without a sign in. */ openPrivate?: string[]; /** M123: what happened to each promise of the ask. */ promises?: PromiseOutcome[]; verdict: Verdict; steps: Step[]; failedAt?: Step; serverUrl?: string; shot?: import("./browser.ts").PageShot; gaps?: string[]; unclear?: Unclear[]; checks?: CheckOutcome[]; noRoom?: true };
 export type Limits = { installMs: number; checkMs: number; testMs: number; startMs: number; browserMs: number };
 export const DEFAULT_LIMITS: Limits = { installMs: 5 * 60_000, checkMs: 5 * 60_000, testMs: 5 * 60_000, startMs: 60_000, browserMs: 30_000 };
 /** Time allowed for checks (check.time): today's limits times a factor (1, 2 or 4), for every rung. */
@@ -129,6 +136,11 @@ export type LadderOptions = {
   /** M75: after the page check passes, open the project's private looking pages with no sign in (privatepages.ts). Off
    *  unless asked for (check.privatePages through agent.ts). probe: how they are opened (openWithoutSignIn by default). */
   privatePages?: boolean;
+  /** M128: the files this change touched (paths in the project). After the home page passes, the pages they reach through
+   *  imports (pagereach.ts) are opened too, nearest first, at most MAX_REACHED_PAGES. reachedPages false (check.reachedPages
+   *  off in Settings) opens only the home page, as before. */
+  changed?: readonly string[];
+  reachedPages?: boolean;
   probe?: (url: string, routes: string[], o: { signal?: AbortSignal; timeoutMs?: number }) => Promise<string[]>;
 };
 
@@ -713,6 +725,7 @@ async function runRungs(o: LadderOptions): Promise<LadderResult> {
       if (i === 0 && b.shot) shot = b.shot;
       if (i < sizes.length - 1 && cancelled()) return result("cancelled", undefined, srv.url);
     }
+    let session: unknown;   // the person's sign in from the window, in memory only, for the reached pages too
     // M75 (M58 A4): behind a sign in wall, the person may sign in in a visible window (the server still runs). Their sign in
     // comes back in memory only, and the browser check runs once more with it. Skip, no answer or Stop keep the gap.
     if (notDone.includes(SIGN_IN_GAP) && o.signIn && !cancelled()) {
@@ -723,6 +736,7 @@ async function runRungs(o: LadderOptions): Promise<LadderResult> {
         const b = await browser(srv.url, { ...hints, storageState: got.storageState, timeoutMs: limits.browserMs, ...(sizes[0] === "phone" ? { viewport: { ...VIEWPORTS.phone } } : {}), ...(o.signal ? { signal: o.signal } : {}) });
         if (cancelled()) return result("cancelled", undefined, srv.url);
         if (!b.skipped && !(b.gaps ?? []).includes(SIGN_IN_GAP)) {
+          session = got.storageState;
           for (const list of [left, notDone]) { const i = list.indexOf(SIGN_IN_GAP); if (i >= 0) list.splice(i, 1); }
           if (!b.ok) return result("failed", finish("browser", "failed", `${SIGNED_IN_AT}${b.problems.slice(0, 3).join(". ")}.`, t0, buttonProblem(b.problems) ?? locateProblem(b.problems.join("\n"), o.project, "browser")), srv.url);
           for (const g of b.gaps ?? []) if (!left.includes(g)) { left.push(g); notDone.push(g); }
@@ -738,6 +752,31 @@ async function runRungs(o: LadderOptions): Promise<LadderResult> {
       if (cancelled()) return result("cancelled", undefined, srv.url);
       if (openPrivate.length) notDone.push(privateOpenLine(openPrivate));
     }
+    // M128: the pages this change reaches through imports, opened after the home page, nearest first. They share one
+    // browser time budget, so the check is at most about one browser timeout slower. A reached page that breaks fails the
+    // check (a broken page is a broken page); one behind a sign in is said and left, never a failure.
+    const reached: ReachedCheck[] = [];
+    if (o.changed?.length && o.reachedPages !== false && !cancelled()) {
+      const pages = await pagesReached(o.project, o.changed, o.signal ? { signal: o.signal } : {}).catch(() => []);
+      const until = Date.now() + limits.browserMs;
+      for (const p of pages) {
+        if (cancelled()) return result("cancelled", undefined, srv.url);
+        const time = until - Date.now();
+        if (time < 2_000) { notDone.push(REACHED_NO_TIME); break; }
+        const b = await browser(new URL(p.route, srv.url).href, { ...hints, ...(session ? { storageState: session } : {}), timeoutMs: time, ...(sizes[0] === "phone" ? { viewport: { ...VIEWPORTS.phone } } : {}), ...(o.signal ? { signal: o.signal } : {}) });
+        if (cancelled()) return result("cancelled", undefined, srv.url);
+        if (b.skipped) break;
+        if ((b.gaps ?? []).includes(SIGN_IN_GAP)) { reached.push({ ...p, status: "needs_sign_in" }); continue; }
+        if (!b.ok) {
+          reached.push({ ...p, status: "broken" });
+          return { ...result("failed", finish("browser", "failed", `At ${p.route}, a page this change reaches: ${b.problems.slice(0, 3).join(". ")}.`, t0, buttonProblem(b.problems) ?? locateProblem(b.problems.join("\n"), o.project, "browser")), srv.url), reached };
+        }
+        reached.push({ ...p, status: "opened" });
+      }
+      const ok = reached.filter((r) => r.status === "opened").map((r) => r.route);
+      if (ok.length) notDone.unshift(reachedLine(ok));
+      for (const r of reached) if (r.status === "needs_sign_in") notDone.push(`${r.route} needs a sign in, so it was not opened.`);
+    }
     // M123: did it do what you asked. Each promise is one more hidden browser step on the running app, with the same hints.
     let promised: PromiseOutcome[] = [];
     if (o.promises?.length && !cancelled()) {
@@ -748,7 +787,7 @@ async function runRungs(o: LadderOptions): Promise<LadderResult> {
     // M58: behind a sign in wall (M67's detection, browser.ts) the page is the person's turn: the step says so, and the
     // result stays passed with gaps (left holds the gap). The check never types into the page.
     finish("browser", "passed", notDone.length ? `${opened} ${notDone.join(" ")}` : opened, t0, null, notDone.includes(SIGN_IN_GAP) ? "signIn" : undefined);
-    return { ...result("passed", undefined, srv.url), ...(shot ? { shot } : {}), ...(openPrivate.length ? { openPrivate } : {}), ...(promised.length ? { promises: promised } : {}) };
+    return { ...result("passed", undefined, srv.url), ...(shot ? { shot } : {}), ...(reached.length ? { reached } : {}), ...(openPrivate.length ? { openPrivate } : {}), ...(promised.length ? { promises: promised } : {}) };
   } finally {
     if (srv.ok) await srv.stop();
     if (dbBefore) removeNewEmptyDatabases(o.project, dbBefore);

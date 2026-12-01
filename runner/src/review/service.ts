@@ -244,31 +244,8 @@ const later = <T>(p: Promise<T>, ms: number, signal: AbortSignal): Promise<T> =>
   p.then((v) => { clearTimeout(t); signal.removeEventListener("abort", stop); ok(v); }, (e) => { clearTimeout(t); signal.removeEventListener("abort", stop); no(e); });
 });
 
-const CODE = /\.(ts|tsx|js|jsx|mjs|cjs|mts|cts|vue|svelte|astro|css|scss|sass|less|py)$/i;
-/** The project's code as it is now, for "a removed file still used": only code files, never a settings or key file,
- *  nothing ignored, no links followed, bounded in count and size. Read on this Mac only, never sent. */
-export function liveCode(project: string, maxFiles = 3000, maxBytes = 300_000, maxTotal = 24_000_000): Record<string, string> {
-  const out: Record<string, string> = {};
-  let n = 0, total = 0;
-  const walk = (dir: string, rel: string, depth: number) => {
-    if (depth > 12 || n >= maxFiles) return;
-    let names: string[];
-    try { names = readdirSync(dir); } catch { return; }
-    for (const name of names.sort()) {
-      if (n >= maxFiles) return;
-      const r = rel ? `${rel}/${name}` : name;
-      if (ignoredPath(r) || isEnvFile(r)) continue;
-      const p = join(dir, name);
-      let st; try { st = lstatSync(p); } catch { continue; }
-      if (st.isSymbolicLink()) continue;
-      if (st.isDirectory()) { walk(p, r, depth + 1); continue; }
-      if (!st.isFile() || !CODE.test(name) || st.size > maxBytes || total + st.size > maxTotal) continue;
-      try { out[r] = readFileSync(p, "utf8"); n++; total += st.size; } catch { /* unreadable: left out */ }
-    }
-  };
-  walk(project, "", 0);
-  return out;
-}
+export { liveCode } from "../livecode.ts";
+import { liveCode } from "../livecode.ts";
 
 /** The change as the model is shown it: every line the review's own rule calls a key in code (and any removed or nearby
  *  line like it) is replaced before the text is made, so the rule and the redaction can never disagree on what leaves.
@@ -1200,7 +1177,7 @@ export class ReviewService {
           // Not the engine's own work in the folder: the checks only build (their output folders are ignored), and what the
           // other tool changes meanwhile must still be counted. A batch waits while a review runs.
           let r: CheckOutcome;
-          try { r = await later(this.deps.check(dir, abort.signal, { asked, ...(ask ? { ask, changed: b.files.map((f) => f.file) } : {}) }), this.deps.checkTimeoutMs ?? 10 * 60_000, abort.signal); }
+          try { r = await later(this.deps.check(dir, abort.signal, { asked, changed: b.files.map((f) => f.file), ...(ask ? { ask } : {}) }), this.deps.checkTimeoutMs ?? 10 * 60_000, abort.signal); }
           catch { r = abort.signal.aborted ? null : { outcome: "unknown", reason: "The checks took too long, so they were stopped." }; }
           if (abort.signal.aborted || r === null) throw new Error("stopped");
           if ("skip" in r) { checks = "unknown"; checksNote = r.skip; }

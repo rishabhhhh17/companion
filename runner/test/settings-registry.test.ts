@@ -136,7 +136,7 @@ describe("the shipped list of settings", () => {
       "review.whenNothing": "leave", "review.maxFiles": "200",
       // M75: the cost pause (at 3 times a usual task), the look for pages that should need a sign in, and choices for a
       // vague ask. Each is on, each only asks or tells: nothing runs by itself.
-      "spend.pauseAt": "3", "check.privatePages": true, "ask.choices": true,
+      "spend.pauseAt": "3", "check.privatePages": true, "check.reachedPages": true, "ask.choices": true,
       // M76: Show me where to paste after Copy for my AI, and Walk me through it, both on (each only offers a button); code
       // lines in the go live report off, so a report sent to a client carries no code unless the person chose it.
       "paste.showWhere": true, "tour.offer": true, "report.codeLines": false,
@@ -197,6 +197,7 @@ describe("the shipped list of settings", () => {
     expect(defOf("spend.pauseAt")).toMatchObject({ section: "spending", kind: "choice", default: "3", options: ["off", "3", "5"], scope: "app", applies: ["runner"] });
     expect(validate(defOf("spend.pauseAt")!, "10").ok).toBe(false);
     expect(defOf("check.privatePages")).toMatchObject({ section: "checks", kind: "switch", default: true, scope: "project", applies: ["runner"] });
+    expect(defOf("check.reachedPages")).toMatchObject({ section: "checks", kind: "switch", default: true, scope: "project", applies: ["runner"] });   // M128
     expect(defOf("ask.choices")).toMatchObject({ section: "home", kind: "switch", default: true, scope: "app", applies: ["pages"] });
   });
   test("M113: the live feed switch is the pages' own, on", () => {

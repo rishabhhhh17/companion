@@ -566,7 +566,11 @@ export type ProblemFound = Envelope & { type: "problem.found"; project: string; 
 export type ProofStepEvent = Envelope & { type: "proof.step"; agent: string } & ProofStep;
 export type ProofResult = Envelope & { type: "proof.result"; agent: string; verdict: "passed" | "passed_with_gaps" | "failed" | "nothing_to_check" | "cancelled"; steps: ProofStep[]; tries: number; of?: number;
   /** M75: private looking pages that opened without a sign in (paths only), a Worth a look finding, never a failure. */
-  privateOpen?: string[] };
+  privateOpen?: string[];
+  /** M128: the pages the change reaches through imports that the check opened after the home page (route paths only):
+   *  opened fine, broken (the check failed there), or behind a sign in (not opened). */
+  reached?: ReachedPageCheck[] };
+export type ReachedPageCheck = { route: string; status: "opened" | "broken" | "needs_sign_in" };
 
 /** M85 review: always, only for an Always allow for this project answer: "saved" when the engine added its house rule line
  *  to the rules file as it was on disk then, "notSaved" when it could not (the answer was then Allow once). */
@@ -1438,7 +1442,7 @@ const EVENTS: Record<string, Check[]> = {
   "receipt": [str("agent"), str("checkpoint"), list("changed"), num("commands"), list("notUndoable"), oneOf("proof", ["passed", "partial", "failed", "skipped"]), num("usdEstimate"), opt("changedAt", place("changedAt")), opt("repeat", repeatOk), opt("said", str("said")), opt("asks", bool("asks")), opt("ended", oneOf("ended", ["done", "needs_you", "stopped", "failed"])), opt("endedWhy", oneOf("endedWhy", ["check_failed", "spending_limit", "daily_limit", "turns", "no_connection", "claude_busy", "error"])), opt("mode", oneOf("mode", ["drive", "rescue", "research", "ship"])), opt("claimedPassed", bool("claimedPassed")), opt("flags", (m) => (Array.isArray(m.flags) && m.flags.length > 0 && m.flags.length <= 2 && m.flags.every((f: unknown) => { const o = f as Record<string, unknown>; return !!o && typeof o === "object" && (o.kind === "not_asked" || o.kind === "said_other") && typeof o.say === "string" && o.say.length > 0 && Array.from(o.say).length <= 400; }) ? null : '"flags" must be one or two of not_asked and said_other, each with words')), opt("rechecked", (m) => (recheckedOk(m.rechecked) ? null : '"rechecked" must name the review and each problem with gone, still or unsure')), opt("notesStay", (m) => (Array.isArray(m.notesStay) && m.notesStay.length > 0 && m.notesStay.length <= 2 && m.notesStay.every((f: unknown) => f === "AGENTS.md" || f === "CLAUDE.md") ? null : '"notesStay" must name AGENTS.md or CLAUDE.md')), practiceOk],
   "protocol.error": [str("reason")],
   "proof.step": [str("agent"), str("rung"), str("label"), oneOf("status", ["running", "passed", "failed", "skipped"]), (m) => (typeof m.detail === "string" ? null : "missing text field \"detail\""), stepNeedsOk],
-  "proof.result": [str("agent"), oneOf("verdict", ["passed", "passed_with_gaps", "failed", "nothing_to_check", "cancelled"]), list("steps"), stepsNeedsOk, num("tries"), opt("of", (m) => (Number.isInteger(m.of) && (m.of as number) >= 1 ? null : '"of" must be a whole number from 1')), opt("privateOpen", textList("privateOpen"))],
+  "proof.result": [str("agent"), oneOf("verdict", ["passed", "passed_with_gaps", "failed", "nothing_to_check", "cancelled"]), list("steps"), stepsNeedsOk, num("tries"), opt("of", (m) => (Number.isInteger(m.of) && (m.of as number) >= 1 ? null : '"of" must be a whole number from 1')), opt("privateOpen", textList("privateOpen")), opt("reached", (m) => (Array.isArray(m.reached) && (m.reached as unknown[]).every((x) => !!x && typeof x === "object" && typeof (x as { route?: unknown }).route === "string" && ["opened", "broken", "needs_sign_in"].includes(String((x as { status?: unknown }).status))) ? null : '"reached" must be a list of { route, status }'))],
   "approval.resolved": [str("approval"), str("agent"), oneOf("outcome", ["allowed", "denied", "expired", "cancelled"]), opt("always", oneOf("always", ["saved", "notSaved"]))],
   "assist.prompt.delta": [str("req"), str("text")],
   "assist.prompt.done": [str("req"), str("text"), list("diff"), num("usdEstimate"), oneOf("handback", ["paste", "copy"])],

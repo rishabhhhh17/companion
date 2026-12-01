@@ -645,7 +645,9 @@ export class AgentRunner {
       // M123 (F33): the ask the person typed on the done card becomes promises, tried after the page opens.
       const promises = review?.ask ? promisesFrom(review.ask, review.changed ?? []) : [];
       const withP = (x: CheckResult): CheckResult => (res.promises?.length ? { ...x, promises: forReceipt(res.promises, { pictures: !!this.o.pictures && this.setting<boolean>("pictures.make") !== false }) } : x);
-      try { res = await (this.o.proof ?? runLadder)({ project, store, beforeId: "live", afterId: "live", onStep: () => {}, signal: run.abort.signal, noInstall: true, noServer: !review, ...(promises.length ? { promises } : {}), run: (c, ro) => runCommand(c, { ...ro, endWithUs: true }), ...this.checkFor(project), approvals, ...(askScripts ? { askScripts } : {}), privatePages: !!review && this.setting<boolean>("check.privatePages", project) !== false }); }
+      try { res = await (this.o.proof ?? runLadder)({ project, store, beforeId: "live", afterId: "live", onStep: () => {}, signal: run.abort.signal, noInstall: true, noServer: !review, ...(promises.length ? { promises } : {}), run: (c, ro) => runCommand(c, { ...ro, endWithUs: true }), ...this.checkFor(project), approvals, ...(askScripts ? { askScripts } : {}), privatePages: !!review && this.setting<boolean>("check.privatePages", project) !== false,
+        // M128: the pages the batch's files reach are opened too (check.reachedPages).
+        ...(review?.changed?.length ? { changed: review.changed, reachedPages: this.setting<boolean>("check.reachedPages", project) !== false } : {}) }); }
       catch { return { outcome: "unknown", reason: (await this.sandboxed()) ? SANDBOXED_CHECKS : CHECKER_STOPPED }; }
       if (run.abort.signal.aborted || res.verdict === "cancelled") return run.yielded && !signal.aborted ? { skip: "Your own work on this project came first." } : null;
       const failed = res.verdict === "failed" ? (res.failedAt ?? res.steps.find((x) => x.status === "failed")) : undefined;
@@ -1625,6 +1627,8 @@ export class AgentRunner {
       try {
         res = await this.inTurn(cmd.project, () => (this.o.proof ?? runLadder)({ project: cmd.project, store, beforeId: before.id, afterId: after.id, onStep, signal: abort.signal, review, ...checking, askInstall: this.installAsker(session, cmd.agent, before.id), askScripts: this.scriptsAsker(session, cmd.agent, before.id), approvals: this.approvals(cmd.project),
           signIn: this.signInFor(cmd.agent, cmd.project, abort.signal), privatePages: this.setting<boolean>("check.privatePages", cmd.project) !== false,
+          // M128: the pages this task's changed files reach are opened too, nearest first (check.reachedPages).
+          changed: changed.map((c) => c.file), reachedPages: this.setting<boolean>("check.reachedPages", cmd.project) !== false,
           // M123: the ask's promises, tried after the page opens (rules only, from the request and the changed files).
           // Only from the person's own words: never a practice's fixed move or a review's Fix it, whose prompts Squibby wrote.
           promises: cmd.practice || this.fixChecks.has(cmd.id) ? [] : promisesFrom(opts.asked ?? cmd.prompt ?? "", changed.map((c) => c.file)) }));
@@ -1651,7 +1655,7 @@ export class AgentRunner {
           res = { ...res, verdict: "failed", failedAt: step, steps: [...res.steps, step] };
         } }
       // M58: "Try 1 of 3": the try, and this approach's limit (work.tries), so the card never guesses it.
-      this.emit({ type: "proof.result", agent: cmd.agent, verdict: res.verdict, steps: forPerson(res.steps), tries: checks, of: MAX_TRIES, ...(res.openPrivate?.length ? { privateOpen: res.openPrivate } : {}) } as never);
+      this.emit({ type: "proof.result", agent: cmd.agent, verdict: res.verdict, steps: forPerson(res.steps), tries: checks, of: MAX_TRIES, ...(res.openPrivate?.length ? { privateOpen: res.openPrivate } : {}), ...(res.reached?.length ? { reached: res.reached.map((r) => ({ route: r.route, status: r.status })) } : {}) } as never);
       if (res.verdict !== "cancelled") this.setProven(cmd.project, { verdict: res.verdict, snapshot: after.id }, taskId);
       if (res.verdict === "cancelled") { status = "interrupted"; break; }
       promised = res.promises ?? [];

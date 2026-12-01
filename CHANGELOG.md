@@ -2,6 +2,12 @@
 
 What changed, in plain words. Newest first. Written so it can be posted while building in public.
 
+## The check opens the pages your change reaches: 2 Dec 2026
+
+- **A change to a shared file is checked where it lands.** When your AI tool changes a file other pages use, like a cart or database file, Squibby follows the imports and opens up to 3 of those pages in the hidden browser too, not only the home page. If one of them breaks, the check fails and names the page, for example "At /checkout, a page this change reaches: ...".
+- **The receipt says which pages it opened.** For example "Also opened 2 pages this change reaches: /cart and /checkout." A page behind a sign in is said, not opened.
+- Works for Next.js, Remix, SvelteKit, Astro and plain html sites. You can turn it off in Settings, Checks: "Also check the pages a change reaches".
+
 ## Leaner fixes, and deleting an account stays deleted: 1 Dec 2026
 
 - **Long fixes send less.** When Squibby fixes something over many steps, older command output is shortened before it goes back to the AI (its start and end are kept, with a note saying how much was left out). The newest steps always go in full.

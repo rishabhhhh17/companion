@@ -94,6 +94,7 @@ export function secretsInCode(added: AddedLine[]): { file: string; line: number 
 
 const CODE_ENDINGS = ["", ".ts", ".tsx", ".js", ".jsx", ".mjs", ".cjs", ".mts", ".cts", ".vue", ".svelte", ".astro", ".json", ".css", ".scss", ".sass", ".less"];
 const JS_SPEC = /(?:\bfrom\s*|\bimport\s*\(?\s*|\brequire\s*\(\s*|\bimport\s+)(["'`])([^"'`\n]+)\1/g;
+const HTML_SRC = /\b(?:src|href)\s*=\s*(["'])([^"'#?\s]+)\1/gi;
 const CSS_SPEC = /@(?:import|use|forward)\s+(?:url\()?\s*(["'])([^"'\n]+)\1/g;
 const PY_FROM = /^\s*from\s+(\.*[A-Za-z_][\w.]*|\.+)\s+import\b/;
 const PY_IMPORT = /^\s*import\s+([A-Za-z_][\w.]*)/;
@@ -134,6 +135,27 @@ function pyTargets(importer: string, mod: string): string[] {
   else base = "";
   const path = [base, rest].filter(Boolean).join("/");
   return path ? [`${path}.py`, `${path}/__init__.py`] : [];
+}
+
+/** M128: the project files one file imports (each import's first path that is a real file in `known`), in the order they
+ *  appear, once each. JavaScript and TypeScript (static, re exports, side effect, require, dynamic import, `@/` and `~/`
+ *  aliases, index files), style imports, and Python. Packages and missing files are left out. */
+export function importsIn(by: string, text: string, known: ReadonlySet<string>): string[] {
+  const out: string[] = [];
+  const add = (cands: string[]) => { const hit = cands.find((c) => known.has(c) && c !== by); if (hit && !out.includes(hit)) out.push(hit); };
+  const py = by.endsWith(".py"), css = /\.(css|scss|sass|less)$/i.test(by), html = /\.html?$/i.test(by);
+  for (const row of text.split("\n")) {
+    if (py) { const m = PY_FROM.exec(row) ?? PY_IMPORT.exec(row); if (m) add(pyTargets(by, m[1])); continue; }
+    if (html) {
+      // A page's own scripts and styles: <script src="app.js">, <link href="./style.css">. A bare path is relative to the
+      // page; an address with a scheme (https:, //cdn) is not the project's.
+      for (const m of row.matchAll(HTML_SRC)) { const ref = m[2]!; if (!/^([a-z][a-z0-9+.-]*:|\/\/)/i.test(ref)) add(jsTargets(by, ref.startsWith(".") || ref.startsWith("/") ? ref : `./${ref}`)); }
+      continue;
+    }
+    for (const m of row.matchAll(css ? CSS_SPEC : JS_SPEC)) add(jsTargets(by, m[2]));
+  }
+  // A multi line import ends on its own line: `} from "./x"` is read above; `import {\n a\n} from` needs nothing more.
+  return out;
 }
 
 /** The files that still import a file the batch removed: their path and the line that imports it, sorted. files: the

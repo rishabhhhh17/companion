@@ -79,7 +79,7 @@ import { detailShown, gateFixCommand, putOnlineShown, signingIn, type Gate } fro
 import { shipSignIn } from "./commands.ts";
 import { practiceKey } from "./commands.ts";
 import { answerSignIn, chooseCost } from "./commands.ts";
-import { privateOpenFindings } from "./findingShape.ts";
+import { privateOpenFindings, reachedLines } from "./findingShape.ts";
 import { FindingList } from "./findingList.tsx";
 import { isVague, vagueChoices, vagueStateOf, type VagueChoice } from "./vagueAsk.ts";
 import type { ShipFlow } from "./model.ts";
@@ -3756,6 +3756,8 @@ export function Card() {
           {!undone && (() => { const w = workedFor(m.history, m.receipt.checkpoint); return w ? <p className="line muted worked-for">{w}</p> : null; })()}
           {/* M58 (the shortlist, item 8): a sign in wall is the person's turn, never proven, and never typed for them. */}
           {!undone && signInTurn(m.task?.proof?.steps) && <div className="line" role="note">{signInTurn(m.task?.proof?.steps)}</div>}
+          {/* M128: the pages this change reaches that the check opened too (a broken one is the failure above). */}
+          {!undone && reachedLines(m.task?.proof?.reached).map((t, i) => <p key={`reach-${i}`} className="line muted reached-pages">{t}</p>)}
           {/* M75: a private looking page opened with no sign in, in the fixed finding shape. Worth a look, never a failure. */}
           {!undone && !!m.task?.proof?.privateOpen?.length && <div className="receipt-findings"><FindingList id="receipt-private" items={privateOpenFindings(m.task.proof.privateOpen)} /></div>}
           {m.receipt.picture && !m.receipt.visual && !undone && <div className="line muted">{S.receiptPicturing}</div>}

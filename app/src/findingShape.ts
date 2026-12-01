@@ -61,6 +61,14 @@ export function shapeFindings(r: ReviewCard | null | undefined): Shaped[] {
   return out.map((x, n) => ({ x, n })).sort((a, b) => Number(a.x.fixed) - Number(b.x.fixed) || RANK[a.x.level] - RANK[b.x.level] || a.n - b.n).map((o) => o.x);
 }
 
+/** M128: the receipt's lines for the pages a change reaches: those opened fine, then those behind a sign in. A broken one
+ *  is the check's failure, said by the verdict, so it has no line here. */
+export function reachedLines(reached: readonly { route: string; status: string }[] | undefined): string[] {
+  const opened = (reached ?? []).filter((r) => r.status === "opened").map((r) => r.route);
+  const wall = (reached ?? []).filter((r) => r.status === "needs_sign_in").map((r) => r.route);
+  return [...(opened.length ? [S.reached.opened(opened)] : []), ...(wall.length ? [S.reached.signIn(wall)] : [])];
+}
+
 /** M75: private looking pages that opened with no sign in on a task's check, as Worth a look findings in the fixed shape. */
 export function privateOpenFindings(routes: readonly string[]): Shaped[] {
   return routes.length ? [{ i: -1, kind: "open_private_page", level: "look", parts: findingParts("open_private_page", S.privateOpen.where(routes)), fixed: false }] : [];
