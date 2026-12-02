@@ -3144,6 +3144,9 @@ export const S = {
     // M79: the amounts live in prices.json only; S.m79.perMonth and perYear say them.
     choose: (name: string, price: string) => `${name}, ${price}`,
     usPrices: "US prices. Your local price and tax show at checkout.",
+    // M139: the launch price, with its real end. Amounts come from prices.json.
+    launchLine: (month: string, year: string, monthAfter: string, yearAfter: string, seats: number) =>
+      `Launch price for the first ${seats} people on Pro: ${month} a month or ${year} a year. After that it is ${monthAfter} or ${yearAfter}. You keep the launch price for as long as you stay on Pro.`,
     opensBrowser: "Checkout opens in your browser. Dodo handles the payment, tax and receipts, and your plan turns on by itself.",
     notReady: "Checkout is not ready yet. Nothing has been charged.",
     waitingTitle: "Waiting for your payment",

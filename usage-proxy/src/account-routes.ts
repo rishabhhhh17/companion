@@ -62,6 +62,9 @@ export type AccountDeps = {
   /** The payments switch (PAYMENTS_ON) and the fixing switch (LOOP_ON), as /v1/me tells the app. Missing means off. */
   paymentsOn?: () => boolean;
   loopOn?: () => boolean;
+  /** M139: is Pro's launch price still on? Missing, or a failure to read it: no (the app shows the regular price; Dodo's own
+   *  page shows what is charged before anyone pays). */
+  launchPrice?: () => Promise<boolean>;
   /** True while this address may try to sign in again (ratelimit.ts). Missing: no limit (tests of other things). */
   signinLimit?: (address: string) => boolean;
   /** Audit run 2, finding 5 re-attack: true once Dodo is live (DODO_API_BASE is the live address). Then a plan, a subscription or
@@ -157,7 +160,9 @@ export function createAccountRoutes(d: AccountDeps): (req: Request, url: URL) =>
     if (u.status === "suspended") return refuse("suspended", error(403, "permission_error", `Your ${PRODUCT} account is paused. If you think this is a mistake, you can appeal: see the acceptable use page.`), u.id);
     if (u.status === "revoked" || u.status === "canceled") return signInAgain("inactive");
     const p = planNow(u, now, live()), limits = planOf(p.plan);
+    const launchPrice = d.launchPrice ? await d.launchPrice().catch(() => false) : false;
     return jsonNoStore({
+      launchPrice,
       ...p, email: acct.email,
       use: { today: share(acct.spent.day, limits.dailyUsd), month: share(acct.spent.month, limits.monthlyUsd), todayResetsAt: iso(nextReset("day", now)), monthResetsAt: iso(nextReset("month", now)) },
       switches: { payments: d.paymentsOn?.() === true, fixing: d.loopOn?.() === true },

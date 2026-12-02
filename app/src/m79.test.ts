@@ -100,8 +100,8 @@ describe("payments: prices in one config, nothing shown while off", () => {
   test("prices live in one config (M138, founder 3 Dec 2026): Pro $19 or $180 a year, Max $39 or $360 a year, the report $29 once", () => {
     const file = JSON.parse(read("./prices.json"));
     expect(file).toMatchObject({ currency: "USD", symbol: "$", proMonthly: 19, proYearly: 180, maxMonthly: 39, maxYearly: 360, reportOnce: 29 });
-    expect(PRICES).toEqual({ symbol: "$", proMonthly: 19, proYearly: 180, maxMonthly: 39, maxYearly: 360, reportOnce: 29 });
-    expect(pricesFrom({ proMonthly: -1, proYearly: "15", reportOnce: 0 })).toEqual({ symbol: "$", proMonthly: null, proYearly: null, maxMonthly: null, maxYearly: null, reportOnce: null });
+    expect(PRICES).toEqual({ symbol: "$", proMonthly: 19, proYearly: 180, maxMonthly: 39, maxYearly: 360, reportOnce: 29, proMonthlyAfterLaunch: 25, proYearlyAfterLaunch: 240, launchSeats: 500 });
+    expect(pricesFrom({ proMonthly: -1, proYearly: "15", reportOnce: 0 })).toEqual({ symbol: "$", proMonthly: null, proYearly: null, maxMonthly: null, maxYearly: null, reportOnce: null, proMonthlyAfterLaunch: null, proYearlyAfterLaunch: null, launchSeats: null });
     for (const f of ["./plan.ts", "./planCard.tsx", "./strings.ts", "./m76Panels.tsx", "./weekSummary.ts", "./card.tsx"]) expect(read(f).split("\n").filter((l) => !/^\s*(\/\/|\*)/.test(l)).join("\n"), f).not.toMatch(/\$\d|\b(19|39|29) a month/);
   });
   test("with payments off no checkout, no plan list and no report offer shows to anyone", () => {
@@ -112,7 +112,7 @@ describe("payments: prices in one config, nothing shown while off", () => {
     expect(reportOffer(reportStatusFrom(null)).show).toBe(false);
   });
   test("what Free, Pro and the report include: every Free and Pro limit written as with limits, Undo and Stop always", () => {
-    const on = statusFrom({ signedIn: true, paymentsOn: true, plan: "free", state: "free", checkout: { proMonthly: true, report: true }, portal: false });
+    const on = statusFrom({ signedIn: true, paymentsOn: true, plan: "free", state: "free", checkout: { proMonthly: true, report: true }, portal: false, launchPrice: true });
     const inc = planIncludes(on);
     expect(inc.map((x) => [x.id, x.title, x.price])).toEqual([["free", "Free", ""], ["pro", "Pro", "$19 a month"], ["max", "Max", "$39 a month"], ["report", "The go live report", "$29 one time"]]);
     expect(inc[0].lines.join(" ")).toContain("with limits");

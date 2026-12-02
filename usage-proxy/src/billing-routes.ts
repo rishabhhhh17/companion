@@ -13,7 +13,7 @@
 // Both POST routes refuse unless payments are switched on here (PAYMENTS_ON) and Dodo's webhook is served (PAYMENT_PROVIDER is
 // dodo), so an old app cannot open a checkout that nothing would ever turn into Pro. Logs hold a kind, an owner id and the item.
 import { planNow } from "./account-routes.ts";
-import { PRO_INCLUDES_REPORT } from "./plans.ts";
+import { LAUNCH_SEATS, PRO_INCLUDES_REPORT } from "./plans.ts";
 import { changePlan, createCheckout, createPortal, dodoMode, dodoSetup, type DodoApi } from "./dodo-api.ts";
 import { isCheckoutItem, USER_ID_KEY, type DodoCatalog, type DodoEntitlement, type DodoWebhookDeps, type SubDetail } from "./dodo.ts";
 import { error, jsonNoStore, readCapped } from "./http.ts";
@@ -28,6 +28,8 @@ import { OWNER_SIG_KEY, signOwner } from "./owner-sig.ts";
 
 export const CHECKOUT_PATH = "/v1/checkout";
 export const PORTAL_PATH = "/v1/portal";
+/** M139: is the launch price still on? Public, no sign in, read by the app and the website. Says nothing about how many. */
+export const PRICES_PATH = "/v1/prices";
 export const PAID_PATH = "/paid";
 export const PAID_DONE_PATH = "/paid/done";
 export const PAID_CANCELLED_PATH = "/paid/cancelled";
@@ -67,6 +69,8 @@ export type BillingDeps = {
   ownerSecret?: () => string | undefined;
   /** True while this account may press again (one limiter per server instance). Missing: one made here. */
   pressLimit?: (key: string, now: number) => boolean;
+  /** M139: launch seats taken in a Dodo mode (Store.launchSeatsTaken). Missing: the launch price stays on. */
+  launchSeatsTaken?: (mode: DodoMode) => Promise<number>;
 };
 
 const pageHeaders = { "cache-control": "no-store", "referrer-policy": "no-referrer", "x-robots-tag": "noindex", "x-content-type-options": "nosniff",
@@ -110,6 +114,20 @@ export function createBillingRoutes(d: BillingDeps): (req: Request, url: URL) =>
     return { ok: true, userId: u.id, plan: planNow(u, now, mode === "live").plan, mode, api: { base: setup.base, key: setup.key, fetch: d.fetch ?? fetch } };
   }
 
+  const launchOn = (mode: DodoMode) => launchPriceOn(d.catalog(), d.launchSeatsTaken, mode);
+  /** The public answer, kept a minute in this server instance so a busy website asks the store at most once a minute. */
+  let pricesKept: { at: number; body: { launchPrice: boolean; launchSeats: number } } | null = null;
+  async function prices(): Promise<Response> {
+    const now = d.now();
+    if (!pricesKept || now - pricesKept.at > 60_000) {
+      let on = false;
+      try { on = await launchOn(dodoMode(d.dodoBase() ?? "") ?? "test"); } catch { on = pricesKept?.body.launchPrice ?? false; }
+      pricesKept = { at: now, body: { launchPrice: on, launchSeats: LAUNCH_SEATS } };
+    }
+    return new Response(JSON.stringify(pricesKept.body), { status: 200, headers: { "content-type": "application/json", "cache-control": "public, max-age=60",
+      "access-control-allow-origin": "*", "x-content-type-options": "nosniff" } });
+  }
+
   async function checkout(req: Request, url: URL): Promise<Response> {
     const w = await who(req);
     if (!w.ok) return w.res;
@@ -119,7 +137,9 @@ export function createBillingRoutes(d: BillingDeps): (req: Request, url: URL) =>
     let item: unknown;
     try { item = raw === null ? undefined : (JSON.parse(raw) as { item?: unknown })?.item; } catch { item = undefined; }
     if (!isCheckoutItem(item)) return bad();   // only the item is read from the body: never a product id, an owner or an email
-    const productId = d.catalog()?.items[item];
+    // M139: once the launch seats are taken, Pro is sold at its regular price.
+    const regular = d.catalog()?.regular?.[item];
+    const productId = regular && !(await launchOn(w.mode)) ? regular : d.catalog()?.items[item];
     if (!productId) return refuse("checkout_no_product", error(503, "api_error", PAYMENTS_NOT_SET_UP_WORDS), w.userId);
     const ownerSecret = d.ownerSecret?.();
     if (!ownerSecret || secretProblem(ownerSecret)) return refuse("checkout_no_owner_secret", error(503, "api_error", PAYMENTS_NOT_SET_UP_WORDS), w.userId);
@@ -169,11 +189,18 @@ export function createBillingRoutes(d: BillingDeps): (req: Request, url: URL) =>
   }
 
   return async (req, url) => {
+    if (req.method === "GET" && url.pathname === PRICES_PATH) return prices();
     if (req.method === "GET") return paidPage(url);
     if (req.method === "POST" && url.pathname === CHECKOUT_PATH) return checkout(req, url);
     if (req.method === "POST" && url.pathname === PORTAL_PATH) return portal(req);
     return null;
   };
+}
+
+/** M139: the launch price is on while the table has regular price products and fewer than LAUNCH_SEATS seats are taken. */
+export async function launchPriceOn(c: DodoCatalog | null, seatsTaken: ((mode: DodoMode) => Promise<number>) | undefined, mode: DodoMode): Promise<boolean> {
+  if (!c || !Object.keys(c.regular ?? {}).length) return false;
+  return !seatsTaken || (await seatsTaken(mode)) < LAUNCH_SEATS;
 }
 
 /** The customer whose billing portal to open, from this Dodo mode only: the one of the newest live subscription (so a person

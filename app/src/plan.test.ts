@@ -6,7 +6,7 @@ import { readFileSync } from "node:fs";
 import {
   askTurnOffPro, atLimit, dayWords, deleteGoesPro, deleteKeeps, FREE_FIXES, lastFreeLine, limitCard, limitShown, OFF, planCard, planIncludes, planProblem,
   planRow, plansSheet, pricesAgree, PRICES, proCovers, proDeleteProblem, proInventoryFrom, proOnly, proTag, PRO_WATERS, reportOffer, reportStatusFrom,
-  statusFrom, usageFrom, usageNow, yearlySaves, type LimitView, type PlanStatus, type Row, type Usage,
+  statusFrom, usageFrom, usageNow, yearlySaves, type LimitView, type PlanStatus, type Row, type Usage, proPrices, launchLine,
 } from "./plan.ts";
 import { WATERS } from "./lookfeel.ts";
 import { initial, reduce } from "./model.ts";
@@ -21,7 +21,7 @@ afterAll(() => setSystemTime());
 /** What the shell sends with payments on (account.rs status_json), changed where a case needs it. */
 const on = (o: Record<string, unknown> = {}): PlanStatus => statusFrom({
   signedIn: true, paymentsOn: true, offline: false, plan: "free", state: "free", until: null, renewsOn: null, use: { today: 0, month: 0.2 },
-  checkout: { proMonthly: true, proYearly: true, maxMonthly: true, maxYearly: true, report: true }, portal: false, ...o,
+  checkout: { proMonthly: true, proYearly: true, maxMonthly: true, maxYearly: true, report: true }, portal: false, launchPrice: true, ...o,
 });
 const paid = (plan: "pro" | "max", o: Record<string, unknown> = {}) => on({ plan, state: "active", renewsOn: "2026-12-03T00:00:00.000Z", portal: true,
   checkout: { proMonthly: false, proYearly: false, maxMonthly: plan === "pro", maxYearly: plan === "pro", report: false }, ...o });
@@ -147,7 +147,7 @@ describe("the plans sheet: Pro and Max", () => {
     expect(planIncludes(on()).map((x) => [x.id, x.price])).toEqual([["free", ""], ["pro", "$19 a month"], ["max", "$39 a month"], ["report", "$29 one time"]]);
   });
   test("the prices agree with themselves: each year is cheaper than twelve months, Max costs more than Pro", () => {
-    expect(PRICES).toEqual({ symbol: "$", proMonthly: 19, proYearly: 180, maxMonthly: 39, maxYearly: 360, reportOnce: 29 });
+    expect(PRICES).toEqual({ symbol: "$", proMonthly: 19, proYearly: 180, maxMonthly: 39, maxYearly: 360, reportOnce: 29, proMonthlyAfterLaunch: 25, proYearlyAfterLaunch: 240, launchSeats: 500 });
     expect(pricesAgree()).toBe(true);
     expect(yearlySaves(19, 180)).toBe(21);
     expect(yearlySaves(19, 300)).toBeNull();
@@ -219,5 +219,34 @@ describe("no card form, no web view, no network, no dollar amount, no key field"
     const card = read("./planCard.tsx");
     for (const id of ["getPro", "getMax", "billing", "checkAgain", "notNow"]) expect(card, id).toContain(`case "${id}":`);
     for (const [, s, u] of ROWS) for (const b of planCard(s, u).buttons) expect(Object.keys(S.plan.buttons)).toContain(b.id);
+  });
+});
+
+describe("M139: Pro's launch price (founder, 3 Dec 2026)", () => {
+  test("while the server says the launch is on: $19 and $180, with the line that says when it ends", () => {
+    expect(proPrices(on())).toEqual({ monthly: 19, yearly: 180, launch: true });
+    const sheet = plansSheet(on());
+    expect(sheet.plans[0].choices.map((c) => c.label).join(" | ")).toContain("$19 a month");
+    expect(sheet.plans[0].choices.map((c) => c.label).join(" | ")).toContain("$180 a year");
+    expect(sheet.plans[0].lines[0]).toBe("Launch price for the first 500 people on Pro: $19 a month or $180 a year. After that it is $25 or $240. You keep the launch price for as long as you stay on Pro.");
+  });
+  test("once it is over (or an older server that never says it): $25 and $240, and no launch line", () => {
+    for (const s of [on({ launchPrice: false }), on({ launchPrice: undefined }), on({ launchPrice: "true" })]) {
+      expect(proPrices(s)).toEqual({ monthly: 25, yearly: 240, launch: false });
+      expect(launchLine(s)).toBeNull();
+      expect(plansSheet(s).plans[0].choices.map((c) => c.label).join(" | ")).toContain("$25 a month");
+      expect(planIncludes(s).find((x) => x.id === "pro")?.price).toBe("$25 a month");
+    }
+  });
+  test("Max and the report never have a launch price, and the launch is never spoken of without both regular prices higher", () => {
+    expect(plansSheet(on()).plans[1].choices.map((c) => c.label).join(" | ")).toContain("$39 a month");
+    expect(plansSheet(on({ launchPrice: false })).plans[1].choices.map((c) => c.label).join(" | ")).toContain("$39 a month");
+    expect(proPrices(on(), { ...PRICES, proMonthlyAfterLaunch: 19 })).toEqual({ monthly: 19, yearly: 180, launch: false });
+    expect(proPrices(on(), { ...PRICES, launchSeats: null })).toEqual({ monthly: 19, yearly: 180, launch: false });
+    expect(launchLine(on(), { ...PRICES, proYearlyAfterLaunch: null })).toBeNull();
+  });
+  test("the regular prices agree with the plans: each year cheaper than twelve months, Max above Pro", () => {
+    expect(yearlySaves(PRICES.proMonthlyAfterLaunch, PRICES.proYearlyAfterLaunch)).toBe(20);
+    expect(PRICES.maxMonthly!).toBeGreaterThan(PRICES.proMonthlyAfterLaunch!);
   });
 });

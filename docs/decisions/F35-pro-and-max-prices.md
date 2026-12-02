@@ -14,7 +14,11 @@
   for $25 crossed out to $19; a crossed out price that is never charged is a fake discount (US FTC pricing guides, the
   EU Omnibus rule, India's misleading advert rules), so it is not built. The two honest forms offered: a launch price
   with a real end (for example the first 500 subscribers, then $25), or the yearly saving shown against the real monthly
-  price. Open: the founder's pick.
+  price. **Picked 3 Dec 2026 ("launch the price"): the launch price.** Pro is $19 a month or $180 a year for the first 500
+  people who start a paid Pro subscription; they keep that price for as long as their subscription runs. After the 500th,
+  new Pro subscriptions are $25 a month or $240 a year. The server counts the seats (a paid subscription on a launch
+  price product takes one, once; a cancelled one keeps it) and switches the checkout by itself (M139). Max and the report
+  have no launch price.
 - Students and invite and earn (F31) stay, on Pro monthly. The 20% yearly rule of F31 is replaced by the yearly prices
   above (about 21% and 23% off twelve months).
 

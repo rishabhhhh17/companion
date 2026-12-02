@@ -81,7 +81,11 @@ export const isCheckoutItem = (x: unknown): x is CheckoutItem => typeof x === "s
 export type DodoProducts = Record<string, string>;
 /** M116: the whole table. `plans`: subscription products to plan names. `items`: what each checkout item buys. `reports`: the
  *  one time report products (a payment for one adds a report credit; it is never a plan). */
-export type DodoCatalog = { plans: DodoProducts; items: Partial<Record<CheckoutItem, string>>; reports: string[] };
+export type DodoCatalog = { plans: DodoProducts; items: Partial<Record<CheckoutItem, string>>; reports: string[];
+  /** M139: the product each item sells once the launch price has ended ({"after_launch": true} in the table). */
+  regular?: Partial<Record<CheckoutItem, string>>;
+  /** M139: the launch price products (an item's product that has a regular one beside it). A paid subscription on one takes a seat. */
+  launchIds?: string[] };
 export type CatalogParsed = { ok: true; catalog: DodoCatalog } | { ok: false; message: string };
 export type ProductsParsed = { ok: true; products: DodoProducts } | { ok: false; message: string };
 const TABLE_SHAPE = 'It should look like {"<dodo product id>": {"item": "pro_monthly", "plan": "pro"}, "<id>": {"item": "max_monthly", "plan": "max"}, "<id>": {"item": "report", "once": true}}.';
@@ -93,7 +97,7 @@ export function parseDodoCatalog(text: string): CatalogParsed {
   let raw: unknown;
   try { raw = JSON.parse(text); } catch { return { ok: false, message: `The Dodo product table is not valid JSON. ${TABLE_SHAPE}` }; }
   if (!raw || typeof raw !== "object" || Array.isArray(raw)) return { ok: false, message: `The Dodo product table must be an object that maps each Dodo product id to what it sells. ${TABLE_SHAPE}` };
-  const catalog: DodoCatalog = { plans: {}, items: {}, reports: [] };
+  const catalog: DodoCatalog = { plans: {}, items: {}, reports: [], regular: {}, launchIds: [] };
   for (const [id, entry] of Object.entries(raw)) {
     if (!id || id === "__proto__") return { ok: false, message: "The Dodo product table has an empty or unusable product id." };
     if (typeof entry === "string") {
@@ -103,7 +107,11 @@ export function parseDodoCatalog(text: string): CatalogParsed {
     }
     const e = obj(entry);
     if (!e || !isCheckoutItem(e.item)) return { ok: false, message: `The Dodo product table gives product "${safeText(id)}" no known item (${CHECKOUT_ITEMS.join(", ")}). ${TABLE_SHAPE}` };
-    if (catalog.items[e.item] !== undefined) return { ok: false, message: `The Dodo product table names two products for "${e.item}". Keep one.` };
+    // M139: an item may have a second product, its regular price after the launch, marked {"after_launch": true}. Pro only.
+    const after = e.after_launch === true;
+    if (e.after_launch !== undefined && !after) return { ok: false, message: `The Dodo product table marks "${safeText(id)}" with an after_launch that is not true. Leave it out, or set it to true.` };
+    if (after && (e.plan !== "pro" || e.item === "report")) return { ok: false, message: `Only Pro has a launch price. "${safeText(id)}" cannot be after_launch.` };
+    if ((after ? catalog.regular! : catalog.items)[e.item] !== undefined) return { ok: false, message: `The Dodo product table names two products for "${e.item}"${after ? " after the launch" : ""}. Keep one.` };
     if (e.item === "report") {
       if (e.once !== true || e.plan !== undefined) return { ok: false, message: `The Dodo product table must mark the report product "${safeText(id)}" as {"item": "report", "once": true}, with no plan.` };
       catalog.reports.push(id);
@@ -114,7 +122,12 @@ export function parseDodoCatalog(text: string): CatalogParsed {
       if (!e.item.startsWith(`${e.plan}_`)) return { ok: false, message: `The Dodo product table sells "${e.item}" as the plan "${safeText(e.plan)}". A ${e.item.split("_")[0]} item must be the ${e.item.split("_")[0]} plan.` };
       catalog.plans[id] = e.plan;
     }
-    catalog.items[e.item] = id;
+    if (after) catalog.regular![e.item] = id; else catalog.items[e.item] = id;
+  }
+  for (const item of Object.keys(catalog.regular!)) {
+    const launch = catalog.items[item as CheckoutItem];
+    if (!launch) return { ok: false, message: `The Dodo product table has an after launch product for "${item}" but no launch price product for it.` };
+    catalog.launchIds!.push(launch);
   }
   return { ok: true, catalog };
 }
@@ -380,6 +393,10 @@ export type DodoWebhookDeps = {
    *  Audit run 2, finding 4, tombstone round: "deleted" means the store refused the write in the same step, because the
    *  owner's account was deleted. That is final: the event is answered as a deleted account's, whatever a later check says. */
   apply: (e: DodoEntitlement, at: number, detail?: SubDetail, mode?: DodoMode) => Promise<boolean | void | "deleted">;
+  /** M139: the launch price products (DodoCatalog.launchIds). Missing: no seats are counted. */
+  launchIds?: () => readonly string[];
+  /** M139: a paid subscription on a launch price product takes one seat (by subscription id, so once). Throwing: 500, retried. */
+  launchSeat?: (subscriptionId: string, mode: DodoMode) => Promise<void>;
   /** M116: the report product ids (see parseDodoCatalog). Missing: no report credits are given. */
   reportIds?: () => readonly string[];
   /** M116: where report credits are kept. Missing: payment, refund and dispute events are only acknowledged, as before. */
@@ -624,6 +641,9 @@ export function createDodoWebhook(d: DodoWebhookDeps): (req: Request) => Promise
           await d.ledger.setLastAppliedAt(entitlement.userId, at, scope);
           return "applied" as const;
         });
+        // M139: a paid subscription on a launch price product takes its seat (a seat stays taken; the same one counts once).
+        const product = str(data?.product_id);
+        if (outcome === "applied" && scope && entitlement.status === "active" && entitlement.plan !== "free" && product && d.launchSeat && (d.launchIds?.() ?? []).includes(product)) await d.launchSeat(scope, mode);
         if (!refused.has(entitlement.userId)) log({ kind: outcome === "stale" ? "stale" : "applied", eventType, webhookId, userId: safeOrUndefined(entitlement.userId), plan: entitlement.plan });
       }
       if (decision.kind === "unknown_product") {

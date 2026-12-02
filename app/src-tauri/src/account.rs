@@ -37,6 +37,8 @@ pub struct Me {
     pub use_today: f64,
     pub use_month: f64,
     pub month_resets_at: Option<String>,
+    /// M139: Pro's launch price is still on (the server's count of launch seats is under its limit).
+    pub launch_price: bool,
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -71,6 +73,7 @@ pub fn read_me(answer: Option<(u16, String)>) -> MeRead {
                 until: iso_or_none(&v["until"]), renews_on: iso_or_none(&v["renewsOn"]),
                 payments_on: v.pointer("/switches/payments").and_then(Value::as_bool) == Some(true),
                 use_today: share(&u["today"]), use_month: share(&u["month"]), month_resets_at: iso_or_none(&u["monthResetsAt"]),
+                launch_price: v.get("launchPrice").and_then(Value::as_bool) == Some(true),
             })
         }
         401 => MeRead::SignedOut,
@@ -151,7 +154,7 @@ pub fn status_json(s: &Standing) -> Value {
                 "plan": me.tier.word(), "state": if me.payments_on { me.status } else { "off" },
                 "until": me.until, "renewsOn": me.renews_on,
                 "use": { "today": me.use_today, "month": me.use_month, "monthResetsAt": me.month_resets_at },
-                "checkout": checkout(me.tier, on), "portal": on && me.tier.paid(),
+                "checkout": checkout(me.tier, on), "portal": on && me.tier.paid(), "launchPrice": me.launch_price,
             })
         }
     }
@@ -268,6 +271,20 @@ mod tests {
         assert!(!m.payments_on, "payments off unless the server says exactly true");
         let MeRead::Ok(m) = read_me(Some((200, json!({ "plan": "pro", "until": "<script>", "switches": { "payments": "yes" } }).to_string()))) else { panic!() };
         assert_eq!((m.until, m.payments_on, m.status), (None, false, "active"), "odd dates and switches are dropped");
+    }
+
+    #[test]
+    fn the_launch_price_is_on_only_when_the_server_says_exactly_true_and_the_page_hears_it() {
+        let with = |v: Value| { let mut o: Value = serde_json::from_str(&me_json("free", "free", true)).unwrap(); o["launchPrice"] = v; o.to_string() };
+        let MeRead::Ok(m) = read_me(Some((200, with(json!(true))))) else { panic!() };
+        assert!(m.launch_price);
+        assert_eq!(status_json(&Standing::Known { me: m, offline: false })["launchPrice"], json!(true));
+        for odd in [json!(false), json!("true"), json!(1), Value::Null] {
+            let MeRead::Ok(m) = read_me(Some((200, with(odd.clone())))) else { panic!() };
+            assert!(!m.launch_price, "{odd}");
+        }
+        let MeRead::Ok(m) = read_me(Some((200, me_json("free", "free", true)))) else { panic!() };
+        assert!(!m.launch_price, "an older server that never says it: the regular price");
     }
 
     #[test]

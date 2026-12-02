@@ -11,7 +11,8 @@ import {
   type DodoCatalog, type DodoWebhookDeps, type SafeDodoEvent,
 } from "../src/dodo.ts";
 import { DODO_LIVE_BASE, DODO_TEST_BASE, dodoSetup } from "../src/dodo-api.ts";
-import { CHECKOUT_PATH, PAID_DONE_PATH, PAID_PATH, PORTAL_PATH, createBillingRoutes, storeHooks } from "../src/billing-routes.ts";
+import { CHECKOUT_PATH, PAID_DONE_PATH, PAID_PATH, PORTAL_PATH, PRICES_PATH, createBillingRoutes, launchPriceOn, storeHooks } from "../src/billing-routes.ts";
+import { LAUNCH_SEATS } from "../src/plans.ts";
 import type { SafeEvent } from "../src/proxy.ts";
 import { issueSignInToken, issueToken } from "../src/accounts.ts";
 import { handle as workerHandle, type Env } from "../src/worker.ts";
@@ -41,11 +42,11 @@ const writesOf = (s: TestStore) => (s instanceof FakeDurableStore ? [...s.fake.o
 // ---- the product table -------------------------------------------------------------------------------------------------------
 describe("the product table (DODO_PRODUCTS) with item names", () => {
   test("the new form names each item, and the plan map holds the subscription products, Pro and Max (M138)", () => {
-    expect(CATALOG).toEqual({ plans: { pdt_month: "pro", pdt_year: "pro", pdt_max_month: "max", pdt_max_year: "max" }, items: { pro_monthly: "pdt_month", pro_yearly: "pdt_year", max_monthly: "pdt_max_month", max_yearly: "pdt_max_year", report: "pdt_report" }, reports: ["pdt_report"] });
+    expect(CATALOG).toEqual({ plans: { pdt_month: "pro", pdt_year: "pro", pdt_max_month: "max", pdt_max_year: "max" }, items: { pro_monthly: "pdt_month", pro_yearly: "pdt_year", max_monthly: "pdt_max_month", max_yearly: "pdt_max_year", report: "pdt_report" }, reports: ["pdt_report"], regular: {}, launchIds: [] });
     expect(parseDodoProducts(TABLE)).toEqual({ ok: true, products: { pdt_month: "pro", pdt_year: "pro", pdt_max_month: "max", pdt_max_year: "max" } });
   });
   test("the old form (product id to plan name) still reads, with no items", () => {
-    expect(parseDodoCatalog('{"pdt_a":"pro"}')).toEqual({ ok: true, catalog: { plans: { pdt_a: "pro" }, items: {}, reports: [] } });
+    expect(parseDodoCatalog('{"pdt_a":"pro"}')).toEqual({ ok: true, catalog: { plans: { pdt_a: "pro" }, items: {}, reports: [], regular: {}, launchIds: [] } });
   });
   test("an unknown item, a Pro item with no real plan, a report that is not once, or two products for one item are refused", () => {
     for (const bad of [
@@ -784,4 +785,96 @@ describe("wrangler.toml and the deploy script", () => {
     expect(text).toContain(DODO_LIVE_BASE);
     expect(text).toContain("--live-payments");
   });
+});
+
+// ---- M139: the launch price (Pro $19 for the first LAUNCH_SEATS subscribers, then $25) ------------------------------------------
+const LAUNCH_TABLE = JSON.stringify({ ...JSON.parse(TABLE), pdt_month_reg: { item: "pro_monthly", plan: "pro", after_launch: true }, pdt_year_reg: { item: "pro_yearly", plan: "pro", after_launch: true } });
+const LAUNCH_CATALOG = (() => { const c = parseDodoCatalog(LAUNCH_TABLE); if (!c.ok) throw new Error(c.message); return c.catalog; })();
+describe("M139: the launch price in the product table", () => {
+  test("an after launch product is Pro's regular price beside its launch product, and both grant Pro", () => {
+    expect(LAUNCH_CATALOG.items.pro_monthly).toBe("pdt_month");
+    expect(LAUNCH_CATALOG.regular).toEqual({ pro_monthly: "pdt_month_reg", pro_yearly: "pdt_year_reg" });
+    expect(LAUNCH_CATALOG.launchIds!.sort()).toEqual(["pdt_month", "pdt_year"]);
+    expect(LAUNCH_CATALOG.plans.pdt_month_reg).toBe("pro");
+  });
+  test("only Pro has a launch price, one regular product per item, never one without its launch product", () => {
+    for (const bad of [
+      { a: { item: "max_monthly", plan: "max", after_launch: true }, b: { item: "max_monthly", plan: "max" } },
+      { a: { item: "pro_monthly", plan: "pro", after_launch: true } },
+      { a: { item: "pro_monthly", plan: "pro" }, b: { item: "pro_monthly", plan: "pro", after_launch: true }, c: { item: "pro_monthly", plan: "pro", after_launch: true } },
+      { a: { item: "pro_monthly", plan: "pro", after_launch: false } },
+    ]) expect(parseDodoCatalog(JSON.stringify(bad)).ok).toBe(false);
+  });
+  test("there are 500 seats", () => expect(LAUNCH_SEATS).toBe(500));
+});
+for (const kind of TEST_STORES) describe(`${kind.name}: M139 launch seats`, () => {
+  const rig = (store: TestStore, seats?: number) => {
+    const calls: { body: any }[] = [];
+    const routes = createBillingRoutes({
+      store, now: () => NOW, log: () => {}, paymentsOn: () => true, provider: () => "dodo",
+      catalog: () => LAUNCH_CATALOG, dodoBase: () => DODO_TEST_BASE, dodoKey: () => TEST_KEY, ownerSecret: () => OWNER_SECRET,
+      fetch: (async (_u: string, init?: RequestInit) => { calls.push({ body: JSON.parse(String(init?.body)) }); return Response.json({ session_id: "cks_1", checkout_url: "https://test.checkout.dodopayments.com/session/cks_1" }); }) as unknown as typeof fetch,
+      ...(seats === undefined ? { launchSeatsTaken: (m) => store.launchSeatsTaken!(m) } : { launchSeatsTaken: async () => seats }),
+    });
+    const send = async (path: string, init: RequestInit = {}) => (await routes(new Request(`https://api.example${path}`, init), new URL(`https://api.example${path}`)))!;
+    const buy = async (owner: string, item: string) => {
+      const r = await issueSignInToken(store, owner, "free", { email: EMAIL, nonceId: `n_${owner}_${item}`, nonceUntil: NOW + 600_000, now: NOW });
+      if (!r.ok) throw new Error("setup");
+      expect((await send(CHECKOUT_PATH, { method: "POST", headers: { authorization: `Bearer ${r.token}` }, body: JSON.stringify({ item }) })).status).toBe(200);
+      return calls.at(-1)!.body.product_cart[0].product_id;
+    };
+    return { send, buy };
+  };
+  test("under 500 seats a Pro checkout sells the launch price; at 500 it sells the regular price; Max and the report never change", async () => {
+    const store = kind.make();
+    expect(await rig(store, LAUNCH_SEATS - 1).buy("google:1", "pro_monthly")).toBe("pdt_month");
+    expect(await rig(store, LAUNCH_SEATS - 1).buy("google:2", "pro_yearly")).toBe("pdt_year");
+    expect(await rig(store, LAUNCH_SEATS).buy("google:3", "pro_monthly")).toBe("pdt_month_reg");
+    expect(await rig(store, LAUNCH_SEATS + 7).buy("google:4", "pro_yearly")).toBe("pdt_year_reg");
+    expect(await rig(store, LAUNCH_SEATS).buy("google:5", "max_monthly")).toBe("pdt_max_month");
+    expect(await rig(store, LAUNCH_SEATS).buy("google:6", "report")).toBe("pdt_report");
+  });
+  test("a seat is taken by a paid launch subscription, once per subscription, never by a regular price one or a test one counted as live", async () => {
+    const store = kind.make(), ledger = new MemoryDodoLedger(() => NOW), links = new MemoryLinkBook();
+    const h = createDodoWebhook({ secret: () => SECRET, products: () => LAUNCH_CATALOG.plans, reportIds: () => LAUNCH_CATALOG.reports, ledger, links,
+      ...storeHooks(store), ownerSecret: () => OWNER_SECRET, now: () => NOW, log: () => {},
+      launchIds: () => LAUNCH_CATALOG.launchIds!, launchSeat: (id, mode) => store.launchSeat!(id, mode) });
+    const send = async (ev: unknown, id: string) => { const body = JSON.stringify(await withOwnerSig(ev)); return h(new Request("https://api.example/webhooks/dodo", { method: "POST", headers: await signDodoForTest(id, body, SECRET, NOWS), body })); };
+    expect((await send(subEvent("subscription.active", "active", {}, NOW - 9000, "sub_a"), "w1")).status).toBe(200);
+    expect((await send(subEvent("subscription.renewed", "active", {}, NOW - 8000, "sub_a"), "w2")).status).toBe(200);
+    expect(await store.launchSeatsTaken!("test")).toBe(1);
+    expect(await store.launchSeatsTaken!("live")).toBe(0);
+    expect((await send(subEvent("subscription.active", "active", { product_id: "pdt_month_reg" }, NOW - 7000, "sub_b"), "w3")).status).toBe(200);
+    expect((await send(subEvent("subscription.on_hold", "on_hold", {}, NOW - 6000, "sub_c"), "w4")).status).toBe(200);
+    expect(await store.launchSeatsTaken!("test")).toBe(1);
+    // a cancelled launch subscription keeps its seat
+    expect((await send(subEvent("subscription.expired", "expired", {}, NOW - 5000, "sub_a"), "w5")).status).toBe(200);
+    expect(await store.launchSeatsTaken!("test")).toBe(1);
+  });
+  test("the 500th paid seat ends the launch price for the next checkout", async () => {
+    const store = kind.make();
+    for (let i = 0; i < LAUNCH_SEATS - 1; i++) await store.launchSeat!(`sub_${i}`, "test");
+    expect(await rig(store).buy("google:a", "pro_monthly")).toBe("pdt_month");
+    await store.launchSeat!("sub_last", "test");
+    await store.launchSeat!("sub_last", "test");
+    expect(await store.launchSeatsTaken!("test")).toBe(LAUNCH_SEATS);
+    expect(await rig(store).buy("google:b", "pro_monthly")).toBe("pdt_month_reg");
+  });
+  test("GET /v1/prices says whether the launch price is on, with no sign in and no count", async () => {
+    const on = await rig(kind.make(), 3).send(PRICES_PATH);
+    expect(on.status).toBe(200);
+    expect(await on.json()).toEqual({ launchPrice: true, launchSeats: LAUNCH_SEATS });
+    expect(on.headers.get("access-control-allow-origin")).toBe("*");
+    expect(await (await rig(kind.make(), LAUNCH_SEATS).send(PRICES_PATH)).json()).toEqual({ launchPrice: false, launchSeats: LAUNCH_SEATS });
+  });
+});
+
+test("M139: launchPriceOn, the one check /v1/me, /v1/prices and checkout share", async () => {
+  expect(await launchPriceOn(null, undefined, "test")).toBe(false);
+  expect(await launchPriceOn(CATALOG, async () => 0, "test")).toBe(false);   // no regular price products: no launch to speak of
+  expect(await launchPriceOn(LAUNCH_CATALOG, async () => LAUNCH_SEATS - 1, "test")).toBe(true);
+  expect(await launchPriceOn(LAUNCH_CATALOG, async () => LAUNCH_SEATS, "test")).toBe(false);
+  const seen: string[] = [];
+  await launchPriceOn(LAUNCH_CATALOG, async (m) => { seen.push(m); return 0; }, "live");
+  expect(seen).toEqual(["live"]);
 });

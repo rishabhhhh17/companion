@@ -2,6 +2,12 @@
 
 What changed, in plain words. Newest first. Written so it can be posted while building in public.
 
+## A launch price for Pro: 3 Dec 2026
+
+- **Pro is $19 a month, or $180 a year, for the first 500 people on Pro.** They keep that price for as long as they stay. After that, Pro is $25 a month or $240 a year. Squibby counts the people itself and switches the price on its own, so the launch price really ends.
+- **The plans sheet and the website say so**, with the real end. Max stays $39 a month or $360 a year, and the go live report $29.
+- Payments are still in test mode. Nothing real is charged yet.
+
 ## Paying works end to end, and a Max plan: 3 Dec 2026
 
 - **Your plan lives on your Squibby account.** Sign in with Google, pick a plan, pay in your browser, and the plan turns on here by itself a few seconds later. No key to paste.

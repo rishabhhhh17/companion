@@ -272,6 +272,11 @@ export interface Store {
   ownerPage(a: { after?: number; limit: number }): Promise<OwnerPage>;
   /** M116 step 5 review: keep one refund line for the operator (the same id twice is kept once). */
   flagRefund(r: RefundNeeded): Promise<void>;
+  /** M139: a paid subscription on a launch price product takes a seat, once per subscription id, per Dodo mode. Only the
+   *  subscription id is kept, never who it is. */
+  launchSeat?(subscriptionId: string, mode: "test" | "live"): Promise<void>;
+  /** M139: how many launch seats are taken in this Dodo mode. */
+  launchSeatsTaken?(mode: "test" | "live"): Promise<number>;
   refundsNeeded(): Promise<RefundNeeded[]>;
   /** The operator refunded it in Dodo: forget the line. False when there was none. */
   clearRefund(id: string): Promise<boolean>;
@@ -318,6 +323,7 @@ export class MemoryStore implements Store {
   #carry = new Map<string, Carry>();
   #releases = new Map<string, Release>();
   #refunds = new Map<string, RefundNeeded>();
+  #seats = new Set<string>();
   /** Audit run 2, finding 4, tombstone round: owners whose account a finished delete removed, kept for good, as the durable
    *  store keeps a tombstone in the owner object. Kept as tombTag(owner id), never the Google id itself, the way a Durable
    *  Object is found by an id made from its name. Every method that writes for an owner takes the tag first, then checks and
@@ -535,6 +541,8 @@ export class MemoryStore implements Store {
     this.#refunds.set(r.id, { id: r.id, kind: r.kind, at: r.at, eventType: r.eventType, ...(r.customerId ? { customerId: r.customerId } : {}), ...(r.mode ? { mode: r.mode } : {}) });
   }
   async refundsNeeded() { return [...this.#refunds.values()].map((r) => ({ ...r })); }
+  async launchSeat(subscriptionId: string, mode: "test" | "live") { this.#seats.add(`${mode}:${subscriptionId}`); }
+  async launchSeatsTaken(mode: "test" | "live") { return [...this.#seats].filter((k) => k.startsWith(`${mode}:`)).length; }
   async clearRefund(id: string) { return this.#refunds.delete(id); }
   async ownerUsage(ownerId: string, a: { month: string; now: number; liveNow?: boolean }): Promise<OwnerUsage> {
     let tokenPlan: string | null = null;

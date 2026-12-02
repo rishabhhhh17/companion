@@ -793,6 +793,14 @@ const OPS: Record<string, Op> = {
     if ((await s.get(`rn:${r.id}`)) !== undefined) return;
     await s.put({ [`rn:${r.id}`]: { id: r.id, kind: r.kind, at: r.at, eventType: r.eventType, ...(r.customerId ? { customerId: r.customerId } : {}), ...(r.mode ? { mode: r.mode } : {}) } });
   },
+  // M139: launch seats, one key per subscription id and a count beside them, so the count is one read.
+  "pay.seat": async (s, a: { id: string; mode: string }) => {
+    const k = `ls:${a.mode}:${a.id}`;
+    if ((await s.get(k)) !== undefined) return;
+    const n = (await s.get<number>(`lsn:${a.mode}`)) ?? 0;
+    await s.put({ [k]: 1, [`lsn:${a.mode}`]: n + 1 });
+  },
+  "pay.seats": async (s, a: { mode: string }) => (await s.get<number>(`lsn:${a.mode}`)) ?? 0,
   "pay.refunds": async (s) => [...(await s.list<RefundNeeded>({ prefix: "rn:" })).values()],
   "pay.clearRefund": async (s, a: { id: string }) => (await s.delete([`rn:${a.id}`])) > 0,
   "pay.link": async (s, a: { customerId: string }) => (await s.get<string>(`c:${a.customerId}`)) ?? null,
@@ -1047,6 +1055,8 @@ export class DurableStore implements Store {
   ownerPage(a: { after?: number; limit: number }) { return this.call<OwnerPage>(DIRECTORY, "dir.ownerPage", a); }
   async flagRefund(r: RefundNeeded) { await this.call(PAYMENTS, "pay.flagRefund", { r }); }
   refundsNeeded() { return this.call<RefundNeeded[]>(PAYMENTS, "pay.refunds"); }
+  async launchSeat(subscriptionId: string, mode: "test" | "live") { await this.call(PAYMENTS, "pay.seat", { id: subscriptionId, mode }); }
+  launchSeatsTaken(mode: "test" | "live") { return this.call<number>(PAYMENTS, "pay.seats", { mode }); }
   clearRefund(id: string) { return this.call<boolean>(PAYMENTS, "pay.clearRefund", { id }); }
   ownerUsage(ownerId: string, a: { month: string; now: number; liveNow?: boolean }) { return this.call<OwnerUsage>(OWNER(ownerId), "owner.usage", a); }
   async setRelease(platform: string, r: Release) { await this.call(RELEASES, "rel.set", { platform, r }); }

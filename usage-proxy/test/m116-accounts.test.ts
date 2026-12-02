@@ -229,7 +229,7 @@ describe("GET /v1/me", () => {
     expect(res.status).toBe(200);
     expect(res.headers.get("cache-control")).toBe("no-store");
     expect(await res.json()).toEqual({
-      plan: "free", status: "free", until: null, renewsOn: null, email: EMAIL,
+      launchPrice: false, plan: "free", status: "free", until: null, renewsOn: null, email: EMAIL,
       use: { today: 0.5, month: 0.25, todayResetsAt: iso(Date.UTC(2026, 10, 20)), monthResetsAt: iso(Date.UTC(2026, 11, 1)) },
       switches: { payments: true, fixing: false },
     });

@@ -1,9 +1,12 @@
 {
-  "about": "M138 (founder, 3 Dec 2026): the only place prices live. Pro $19 a month or $180 a year, Max $39 a month or $360 a year, the go live report $29 once. Offers (F31): students get 50% off their first month, invite and earn (the friend 25% off their first monthly month; the inviter 25% of the friend's plan as credit, up to 12 months). US prices; the local price and tax show at Dodo's checkout. Shown only while the account server says payments are on.",
+  "about": "M138 and M139 (founder, 3 Dec 2026): the only place prices live. Pro has a launch price, $19 a month or $180 a year, for the first 500 people on Pro (the server counts them), then $25 a month or $240 a year; those 500 keep $19 while they stay. Max $39 a month or $360 a year, the go live report $29 once. Offers (F31): students get 50% off their first month, invite and earn (the friend 25% off their first monthly month; the inviter 25% of the friend's plan as credit, up to 12 months). US prices; the local price and tax show at Dodo's checkout. Shown only while the account server says payments are on.",
   "currency": "USD",
   "symbol": "$",
   "proMonthly": 19,
   "proYearly": 180,
+  "proMonthlyAfterLaunch": 25,
+  "proYearlyAfterLaunch": 240,
+  "launchSeats": 500,
   "maxMonthly": 39,
   "maxYearly": 360,
   "reportOnce": 29,

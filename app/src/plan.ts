@@ -15,11 +15,14 @@ export const ITEMS: readonly Item[] = ["pro_monthly", "pro_yearly", "max_monthly
 
 /** The prices, from prices.json only (never written in logic or in strings.ts). Anything that is not a positive amount
  *  reads as not set, and a price not set is never offered. */
-export type Prices = { symbol: string; proMonthly: number | null; proYearly: number | null; maxMonthly: number | null; maxYearly: number | null; reportOnce: number | null };
+export type Prices = { symbol: string; proMonthly: number | null; proYearly: number | null; maxMonthly: number | null; maxYearly: number | null; reportOnce: number | null;
+  /** M139: Pro's regular price once the launch price ends, and how many people get the launch price. Not set: no launch. */
+  proMonthlyAfterLaunch: number | null; proYearlyAfterLaunch: number | null; launchSeats: number | null };
 const amount = (v: unknown): number | null => (typeof v === "number" && Number.isFinite(v) && v > 0 ? v : null);
 export function pricesFrom(v: unknown): Prices {
   const o = (v && typeof v === "object" ? v : {}) as Record<string, unknown>;
-  return { symbol: typeof o.symbol === "string" && o.symbol.length <= 3 ? o.symbol : "$", proMonthly: amount(o.proMonthly), proYearly: amount(o.proYearly), maxMonthly: amount(o.maxMonthly), maxYearly: amount(o.maxYearly), reportOnce: amount(o.reportOnce) };
+  return { symbol: typeof o.symbol === "string" && o.symbol.length <= 3 ? o.symbol : "$", proMonthly: amount(o.proMonthly), proYearly: amount(o.proYearly), maxMonthly: amount(o.maxMonthly), maxYearly: amount(o.maxYearly), reportOnce: amount(o.reportOnce),
+    proMonthlyAfterLaunch: amount(o.proMonthlyAfterLaunch), proYearlyAfterLaunch: amount(o.proYearlyAfterLaunch), launchSeats: Number.isInteger(o.launchSeats) && (o.launchSeats as number) > 0 ? (o.launchSeats as number) : null };
 }
 export const PRICES: Prices = pricesFrom(PRICES_FILE);
 const money = (n: number, p: Prices = PRICES) => S.m79.money(p.symbol, n);
@@ -42,11 +45,24 @@ export const cents = (n: number): number => Math.round(n * 100) / 100;
 export const less = (price: number, off: number): number => cents(price * (100 - off) / 100);
 /** What a year saves against twelve monthly payments, as a whole percent (rounded down, never overstated), or null. */
 export const yearlySaves = (monthly: number | null, yearly: number | null): number | null =>
-  monthly && yearly && yearly < monthly * 12 ? Math.floor((1 - yearly / (monthly * 12)) * 100) : null;
+  monthly && yearly && yearly < monthly * 12 ? Math.floor(((monthly * 12 - yearly) * 100) / (monthly * 12)) : null;   // whole numbers first: no float tail
 /** Whether prices.json agrees with itself: each yearly price is less than twelve of its monthly ones, and Max costs more
  *  than Pro (a test holds this). */
 export const pricesAgree = (p: Prices = PRICES): boolean =>
   yearlySaves(p.proMonthly, p.proYearly) !== null && yearlySaves(p.maxMonthly, p.maxYearly) !== null && !!p.maxMonthly && !!p.proMonthly && p.maxMonthly > p.proMonthly;
+/** M139: Pro's prices right now. While the server says the launch price is on: the launch price (proMonthly, proYearly),
+ *  with `launch` set. Once it is over: the regular price. A launch is only spoken of when both regular prices are set and
+ *  each is higher than its launch price. */
+export function proPrices(s: Pick<PlanStatus, "launchPrice">, p: Prices = PRICES): { monthly: number | null; yearly: number | null; launch: boolean } {
+  const hasLaunch = !!(p.proMonthly && p.proYearly && p.proMonthlyAfterLaunch && p.proYearlyAfterLaunch && p.launchSeats && p.proMonthlyAfterLaunch > p.proMonthly && p.proYearlyAfterLaunch > p.proYearly);
+  if (!hasLaunch) return { monthly: p.proMonthly, yearly: p.proYearly, launch: false };
+  return s.launchPrice ? { monthly: p.proMonthly, yearly: p.proYearly, launch: true } : { monthly: p.proMonthlyAfterLaunch, yearly: p.proYearlyAfterLaunch, launch: false };
+}
+/** M139: the launch price line, only while it is on. */
+export function launchLine(s: Pick<PlanStatus, "launchPrice">, p: Prices = PRICES): string | null {
+  const now = proPrices(s, p);
+  return now.launch ? S.plan.launchLine(money(p.proMonthly!, p), money(p.proYearly!, p), money(p.proMonthlyAfterLaunch!, p), money(p.proYearlyAfterLaunch!, p), p.launchSeats!) : null;
+}
 /** A student's first month of Pro (monthly), or null when either is not set. */
 export const studentFirstMonth = (p: Prices = PRICES, o: Offers = OFFERS): number | null => (p.proMonthly && o.studentFirstMonthOff ? less(p.proMonthly, o.studentFirstMonthOff) : null);
 /** An invited friend's first monthly month, or null when either is not set. The offer is for Pro monthly only. */
@@ -90,12 +106,14 @@ export type PlanStatus = {
   monthUse: number | null;
   checkout: Record<Item, boolean>;
   portal: boolean;
+  /** M139: the server says Pro's launch price is still on. */
+  launchPrice: boolean;
 };
 /** The engine's free fix count (plan.usage). everUsed: a free fix was proven on this Mac before. */
 export type Usage = { used: number; limit: number; resetsOn: string; everUsed: boolean };
 
 const NONE: Record<Item, boolean> = { pro_monthly: false, pro_yearly: false, max_monthly: false, max_yearly: false, report: false };
-export const OFF: PlanStatus = { paymentsOn: false, signedIn: false, offline: false, plan: "free", state: "free", until: null, renewsOn: null, monthUse: null, checkout: NONE, portal: false };
+export const OFF: PlanStatus = { paymentsOn: false, signedIn: false, offline: false, plan: "free", state: "free", until: null, renewsOn: null, monthUse: null, checkout: NONE, portal: false, launchPrice: false };
 
 const num = (v: unknown): number => (typeof v === "number" && Number.isFinite(v) && v >= 0 ? Math.floor(v) : 0);
 const isoOr = (v: unknown): string | null => (typeof v === "string" && /^\d{4}-\d{2}-\d{2}T/.test(v) ? v : null);
@@ -115,7 +133,7 @@ export function statusFrom(v: unknown): PlanStatus {
     paymentsOn: true, signedIn, offline: o.offline === true, plan, state,
     until: isoOr(o.until), renewsOn: isoOr(o.renewsOn), monthUse: month,
     checkout: { pro_monthly: c.proMonthly === true, pro_yearly: c.proYearly === true, max_monthly: c.maxMonthly === true, max_yearly: c.maxYearly === true, report: c.report === true },
-    portal: o.portal === true,
+    portal: o.portal === true, launchPrice: o.launchPrice === true,
   };
 }
 /** The engine's plan.usage, or null for anything else. */
@@ -254,7 +272,8 @@ export function plansSheet(s: PlanStatus, p: Prices = PRICES): { plans: PlanOffe
   const l = S.m79.includes;
   const choice = (item: Item, term: "yearly" | "monthly", price: number | null): Choice[] =>
     price ? [{ item, label: S.plan.choose(term === "yearly" ? S.plan.yearly : S.plan.monthly, term === "yearly" ? S.m79.perYear(money(price, p)) : S.m79.perMonth(money(price, p))), ready: s.paymentsOn && s.checkout[item] }] : [];
-  const pro: PlanOffer = { tier: "pro", title: S.plan.pro, lines: [...l.pro], choices: [...choice("pro_yearly", "yearly", p.proYearly), ...choice("pro_monthly", "monthly", p.proMonthly)] };
+  const now = proPrices(s, p), launch = launchLine(s, p);
+  const pro: PlanOffer = { tier: "pro", title: S.plan.pro, lines: [...(launch ? [launch] : []), ...l.pro], choices: [...choice("pro_yearly", "yearly", now.yearly), ...choice("pro_monthly", "monthly", now.monthly)] };
   const max: PlanOffer = { tier: "max", title: S.plan.max, lines: [...l.max], choices: [...choice("max_yearly", "yearly", p.maxYearly), ...choice("max_monthly", "monthly", p.maxMonthly)] };
   const plans = (s.plan === "pro" ? [max] : [pro, max]).filter((o) => o.choices.length > 0);
   const ready = plans.some((o) => o.choices.some((c) => c.ready));
@@ -296,7 +315,7 @@ export function planIncludes(s: PlanStatus, p: Prices = PRICES): Includes[] {
   const t = S.m79.includesTitle, l = S.m79.includes;
   return [
     { id: "free", title: t.free, price: "", lines: [...l.free] },
-    ...(p.proMonthly ? [{ id: "pro" as const, title: t.pro, price: S.m79.perMonth(money(p.proMonthly, p)), lines: [...l.pro] }] : []),
+    ...(proPrices(s, p).monthly ? [{ id: "pro" as const, title: t.pro, price: S.m79.perMonth(money(proPrices(s, p).monthly!, p)), lines: [...l.pro] }] : []),
     ...(p.maxMonthly ? [{ id: "max" as const, title: t.max, price: S.m79.perMonth(money(p.maxMonthly, p)), lines: [...l.max] }] : []),
     ...(p.reportOnce ? [{ id: "report" as const, title: t.report, price: S.m79.once(money(p.reportOnce, p)), lines: [...l.report] }] : []),
   ];

@@ -16,6 +16,11 @@ export const PLANS: Record<string, Plan> = {
 export const PRO_INCLUDES_REPORT = true;
 /** An unknown plan name is never better than free. */
 /** How plans rank: when a person holds two (a move up still settling), the higher one counts. */
+// M139 (founder, 3 Dec 2026: "launch the price"): Pro sells at its launch price (prices.json) to the first LAUNCH_SEATS
+// people who start a Pro subscription, then at its regular price. A seat is taken by a paid Pro subscription on a launch price
+// product (a cancelled one keeps its seat). Those people keep the launch price for as long as their subscription runs. A real
+// end, so the launch price is honest (no crossed out price that is never charged).
+export const LAUNCH_SEATS = 500;
 export const PLAN_RANK: Record<string, number> = { free: 0, pro: 1, max: 2 };
 export const planOf = (name: unknown): Plan => (typeof name === "string" && Object.hasOwn(PLANS, name) ? PLANS[name] : PLANS.free);
 

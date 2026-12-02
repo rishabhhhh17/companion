@@ -44,7 +44,7 @@ import { DAILY_LINKS, makeLinkRoutes, type LinkStore } from "./receipt-links.ts"
 import { createProxy, parseTestPayers, storeFailed, type SafeEvent } from "./proxy.ts";
 import { createGoogleVerifier } from "./google.ts";
 import { createDodoWebhook, parseDodoCatalog, constantTimeEqual, type SafeDodoEvent } from "./dodo.ts";
-import { createBillingRoutes, isBillingPath, storeHooks, BILLING_PRESSES_PER_MINUTE } from "./billing-routes.ts";
+import { createBillingRoutes, isBillingPath, launchPriceOn, storeHooks, BILLING_PRESSES_PER_MINUTE } from "./billing-routes.ts";
 import { dodoMode, dodoSetup, paymentProducts } from "./dodo-api.ts";
 import { paymentProviderFromSetting, webhookRouteFor } from "./payments.ts";
 import { runOperator } from "./operator.ts";
@@ -139,6 +139,7 @@ const proxyTries = createRateLimiter({ limit: REQUESTS_PER_MINUTE, windowMs: 60_
 
 function partsFor(env: Env, ctx: Ctx, now: () => number, url: URL): Parts {
   const store = new DurableStore(env.STORE, now, env.RECEIPTS);
+  const catalog = () => { const p = parseDodoCatalog(env.DODO_PRODUCTS ?? ""); return p.ok ? p.catalog : null; };
   const proxy = createProxy({
     store,
     anthropicKey: env.ANTHROPIC_API_KEY ?? "",
@@ -146,6 +147,7 @@ function partsFor(env: Env, ctx: Ctx, now: () => number, url: URL): Parts {
     enabled: () => switchOn(env.PROXY_ON),
     loopOn: () => loopSwitchOn(env.LOOP_ON),
     paymentsOn: () => switchOn(env.PAYMENTS_ON),
+    launchPrice: () => launchPriceOn(catalog(), (m) => store.launchSeatsTaken(m), dodoMode(env.DODO_API_BASE) ?? "test"),
     signinLimit: (address) => signinTries(address, now()),
     requestLimit: (tokenHash) => proxyTries(tokenHash, now()),
     now,
@@ -157,7 +159,6 @@ function partsFor(env: Env, ctx: Ctx, now: () => number, url: URL): Parts {
     paymentsTestMode: () => dodoMode(env.DODO_API_BASE) !== "live",
     testPayers: () => parseTestPayers(env.TEST_PAYERS),
   });
-  const catalog = () => { const p = parseDodoCatalog(env.DODO_PRODUCTS ?? ""); return p.ok ? p.catalog : null; };
   const dodoApi = () => { const s = dodoSetup(env.DODO_API_BASE, env.DODO_PAYMENTS_API_KEY); return s.ok ? { base: s.base, key: s.key, fetch } : null; };
   const dodo = createDodoWebhook({
     // Audit run 2, finding 5, re-attack round 1: an event's Dodo mode is the mode of the secret that verified it. Test mode's
@@ -166,6 +167,8 @@ function partsFor(env: Env, ctx: Ctx, now: () => number, url: URL): Parts {
     liveSecret: () => env.DODO_WEBHOOK_SECRET_LIVE ?? "",
     products: () => catalog()?.plans ?? {},
     reportIds: () => catalog()?.reports ?? [],
+    launchIds: () => catalog()?.launchIds ?? [],
+    launchSeat: (subscriptionId, mode) => store.launchSeat(subscriptionId, mode),
     ledger: new DurableDodoLedger(env.STORE, now),
     links: new DurableLinkBook(env.STORE),
     // M116: the plan is kept per subscription on the owner's own object, and an event older than one already applied for that
@@ -183,6 +186,7 @@ function partsFor(env: Env, ctx: Ctx, now: () => number, url: URL): Parts {
     catalog, dodoBase: () => env.DODO_API_BASE, dodoKey: () => env.DODO_PAYMENTS_API_KEY,
     ownerSecret: () => env.METADATA_USER_ID_SECRET,
     pressLimit: billingPresses,
+    launchSeatsTaken: (mode) => store.launchSeatsTaken(mode),
   });
   const update = createUpdateRoute({ store, log: logLine });
   return { proxy, dodo, billing, update, store };

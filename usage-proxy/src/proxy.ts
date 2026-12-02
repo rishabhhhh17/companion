@@ -51,6 +51,8 @@ export type Deps = {
   googleSignIn?: (idToken: unknown) => Promise<GoogleCheck>;
   /** M116: the payments switch (PAYMENTS_ON), as GET /v1/me tells the app. Missing means off. */
   paymentsOn?: () => boolean;
+  /** M139: is Pro's launch price still on (passed to /v1/me)? */
+  launchPrice?: () => Promise<boolean>;
   /** M116: true while this address may try to sign in again (ratelimit.ts). Missing: no limit. */
   signinLimit?: (address: string) => boolean;
   /** Audit run 2, finding 5: true while payments are in test mode (Dodo's test address, or none set). Then every paid plan is
@@ -160,7 +162,7 @@ export function createProxy(d: Deps): (req: Request) => Promise<Response> {
 
   // M116: the account routes come before the switch and the Anthropic key, so people can make an account while forwarding is off.
   const accountRoute = createAccountRoutes({ store: d.store, userIdSecret: d.userIdSecret, googleSignIn: d.googleSignIn, now, log,
-    paymentsOn: d.paymentsOn, loopOn: d.loopOn, signinLimit: d.signinLimit,
+    paymentsOn: d.paymentsOn, loopOn: d.loopOn, signinLimit: d.signinLimit, ...(d.launchPrice ? { launchPrice: d.launchPrice } : {}),
     // Live once the Dodo address is the live one (paymentsTestMode answers false); missing: not live.
     paymentsLive: () => d.paymentsTestMode?.() === false,
     // Audit run 2, finding 4, close round 3: a sign in's and a delete's store steps are kept running if the client goes away.
