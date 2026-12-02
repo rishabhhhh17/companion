@@ -2,6 +2,13 @@
 
 What changed, in plain words. Newest first. Written so it can be posted while building in public.
 
+## Flowflow tells the truth in the notch: 2 Dec 2026
+
+- **No more false "needs you".** When a safety rule blocked a command, the notch kept saying an agent needed you until the next task, and a single question was counted twice. Now it only counts real questions.
+- **A finished task stays finished.** If something else got busy after a task ended (a review, Point at it), the notch showed the old task as working again. Now it keeps showing the result.
+- **Nothing changed is never called fixed.** When the checks passed but no file changed, the notch title said "fixed". Now it only says that for a proven fix.
+- **No dead questions after the engine stops.** If Squibby's engine stopped or restarted, a question could stay on screen with nothing left to answer it, and Flowflow could stay waiting at the edge. Both are cleared now.
+
 ## Tested on a real SaaS app: 2 Dec 2026
 
 - **Squibby was put on a real app.** Claude Code built a full SaaS app (sign in, a database, Stripe in test mode, an admin page) in 18 tasks while Squibby checked each one. 16 were right, 1 was honestly not proven, and 0 were wrongly called proven.

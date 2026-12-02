@@ -1,6 +1,6 @@
 // M119 (docs/milestones/M119-multi-agent-board.md): the notch's attention line, from the engine's own attention summary
 // (runner/src/attention.ts) over the sessions the model keeps waiting about. Pure: the line the notch says, the top session it
-// rings for, and the sessions an approval, a stuck loop or a task ask makes.
+// rings for, and the sessions an approval or a stuck loop makes.
 import { describe, expect, test } from "bun:test";
 import { attentionHeadline, attentionSessions, attentionTop } from "./notchFeed.ts";
 import { initial } from "./model.ts";
@@ -39,10 +39,13 @@ describe("the sessions the model's waiting states make", () => {
     expect(attentionSessions(m)).toHaveLength(1);
     expect(attentionHeadline(attentionSessions(m))).toBe("1 agent needs you");
   });
-  test("a stuck loop is one agent needing you, and a task that asked is one agent needing you", () => {
+  test("a stuck loop is one agent needing you; a task's line alone is not (M136: its approval is what waits)", () => {
     const stuck = { ...initial(), stuck: { index: 2, title: "Add a form", failure: { label: "Opening it in a browser", parts: { summary: "x is not defined", place: "App.tsx:3", raw: "boom" } }, options: [{ id: "different", label: "Try a different approach" }, { id: "stop", label: "Stop here" }], agent: "claude" } };
     expect(attentionHeadline(attentionSessions(stuck))).toBe("1 agent needs you");
     const asked = { ...initial(), task: { agent: "claude", project: "/Users/me/shop", label: "Add a form", lines: [{ id: "l1", text: "Add a form", tool: "claude", words: "Add a form", outcome: "needs_approval" as const }], costUsd: 0.1 } };
-    expect(attentionHeadline(attentionSessions(asked))).toBe("1 agent needs you");
+    // The engine always sends the approval right after the line (runner agent.ts); the line stays after the answer.
+    expect(attentionHeadline(attentionSessions(asked))).toBe("All agents quiet");
+    const waiting = { ...asked, approvals: [{ id: "a1", agent: "claude", title: "Add a form", risk: "low", checkpoint: "", expiresAt: new Date(Date.now() + 60000).toISOString(), action: "add_test" }] };
+    expect(attentionHeadline(attentionSessions(waiting as never))).toBe("1 agent needs you");
   });
 });

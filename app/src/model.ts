@@ -817,7 +817,8 @@ function reduceRest(m: Model, e: Ev): Model {
     // The shell's reason is already one plain sentence (runner.rs HELPER_DOWN and the others); it is shown as it is, and
     // cleared when the helper says hello again.
     // M114: the engine going takes every ask with it (its hooks stop waiting the moment it is gone, and the tools ask themselves).
-    case "app.runner_down": { const down = typeof e.reason === "string" && e.reason ? plainError(e.reason) : S.helperStopped; return { ...withAgents({ ...m, runnerUp: false, toolAsks: null, toolWhere: null, jumpSaid: null }, m.agents), error: down, downError: down }; }
+    // M136: its own questions, a stuck loop and a pause go too: nothing is left to answer them.
+    case "app.runner_down": { const down = typeof e.reason === "string" && e.reason ? plainError(e.reason) : S.helperStopped; return { ...withAgents({ ...m, runnerUp: false, toolAsks: null, toolWhere: null, jumpSaid: null, approvals: [], stuck: null, paused: null, costPause: null }, m.agents), error: down, downError: down }; }
     case "runner.hello": return { ...withAgents({ ...m, runnerUp: true, helloSeen: true }, m.agents), error: m.error && m.error === m.downError ? null : m.error, downError: undefined };
     // A new engine knows nothing of the old one's questions, so nothing waiting on it can be answered any more.
     // The new engine keeps no conversation either: the last task can no longer be followed up or tried again (gone). A check

@@ -161,6 +161,9 @@ pub enum News {
     Looking(bool),
     /// Stop everything: nothing waits, nothing listens or looks any more.
     StopAll,
+    /// M136: the engine restarted or went down. Its questions and the agents waiting on them went with it (the app's model
+    /// clears them too); the microphone and a Show me are the shell's own, so they stay as they are.
+    EngineGone,
 }
 
 /// The news in one event. Only the event's type, its state or stage, and an id are read, never words.
@@ -178,6 +181,7 @@ pub fn news_of(v: &Value) -> Vec<News> {
         "app.voice" => vec![News::Listening(s("stage") == "listening")],
         "app.showme" => vec![News::Looking(s("stage") == "looking")],
         "app.stop_everything" => vec![News::StopAll],
+        "app.runner_restarted" | "app.runner_down" => vec![News::EngineGone],
         "receipt" | "drive.done" | "ship.status" => vec![News::Happened],
         _ => vec![],
     }
@@ -244,6 +248,7 @@ impl Peeker {
                 News::Asked(id, on) => { if on { self.questions.insert(id); } else { self.questions.remove(&id); } }
                 News::Listening(on) => self.listening = on,
                 News::Looking(on) => self.looking = on,
+                News::EngineGone => { self.waiting_agents.clear(); self.questions.clear(); }
                 News::StopAll => { self.waiting_agents.clear(); self.questions.clear(); self.listening = false; self.looking = false; self.peek_until = 0; self.idle_until = 0; }
             }
         }
@@ -641,6 +646,18 @@ mod tests {
         assert_eq!(news_of(&json!({ "type": "approval.request", "approval": "x", "title": "Delete?" })), vec![News::Asked("x".into(), true)]);
         assert_eq!(news_of(&json!({ "type": "app.voice", "stage": "listening", "message": "Listening" })), vec![News::Listening(true)]);
         assert_eq!(news_of(&json!("not an object")), vec![]);
+    }
+
+    #[test]
+    fn when_the_engine_restarts_or_goes_down_no_dead_question_keeps_the_character_in() {
+        for gone in ["app.runner_restarted", "app.runner_down"] {
+            let mut p = Peeker::new();
+            p.hear(&json!({ "type": "approval.request", "approval": "q" }), 1_000, LOUD);
+            p.hear(&state("a", "needsYou"), 1_001, LOUD);
+            assert_eq!(p.pose(&now(1_002), LOUD), Pose::In, "{gone}: waiting brings it in");
+            p.hear(&json!({ "type": gone }), 2_000, LOUD);
+            assert!(p.questions.is_empty() && p.waiting_agents.is_empty(), "{gone}: nothing is left waiting");
+        }
     }
 }
 

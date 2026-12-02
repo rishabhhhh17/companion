@@ -49,7 +49,10 @@ export function islandJobs(m: Model): JobCard[] {
   const project = m.task?.project ?? m.folder ?? "";
   const out: JobCard[] = m.approvals.map((a) => { const w = approvalWords(a, project), here = answerHere(a.risk, w.canUndo || w.undo === null); return { key: `ask:${a.id}`, state: "needsYou" as const, tone: "needsYou" as const, title: w.question, sub: w.what ?? (w.why || (here ? S.panel.askHere : S.panel.needsYou)), approval: a.id, risk: a.risk, here, ...(w.what ? { code: true } : {}) }; });
   const v = visualState(m);
-  if (m.task && BUSY.includes(v)) {
+  // M136: after its receipt, the task is working again only when its own agent is (a follow up); another agent busy (the
+  // pointer, a review) never turns the finished task's result back into "working".
+  const own = m.task ? m.agents[m.task.agent] : undefined;
+  if (m.task && BUSY.includes(v) && (!m.receipt || (!!own && BUSY.includes(own)))) {
     const d = m.drive && !m.drive.finished ? m.drive : null;
     out.push({ key: `task:${m.task.agent}`, state: v, tone: "working", title: title(m.task.label), sub: d ? S.panel.step(d.index, d.total, d.title) : characterWords(m) });
   } else if (m.task && m.receipt) {
@@ -91,8 +94,9 @@ export type MiniReceipt = { title: string; line: string; thumb: string | null; k
 export function miniReceipt(m: Pick<Model, "task" | "receipt" | "undo">, v: Verdict): MiniReceipt {
   const live = v.proven && !!m.receipt && !m.receipt.undone && !m.undo;
   const image = live ? m.receipt!.visual?.image ?? null : null;
-  // M69 step 3: the title is the outcome as Home says it ("Sign up button fixed"), only for a proven fix.
-  return { title: outcomeTitle(m.task?.label ?? "", v.proven ? "proven" : "failed"), line: proofShort(m, v.proven) ?? (v.proven ? S.panel.proofLine(m.receipt?.changed.length ?? 0) : v.headline), thumb: image ? `data:image/jpeg;base64,${image}` : null, keep: live };
+  // M69 step 3: the title is the outcome as Home says it ("Sign up button fixed"), only for a proven fix. M136: never for
+  // checks that passed with nothing changed (proven is true there too, but nothing was fixed).
+  return { title: outcomeTitle(m.task?.label ?? "", v.kind === "proven" ? "proven" : "failed"), line: proofShort(m, v.proven) ?? (v.proven ? S.panel.proofLine(m.receipt?.changed.length ?? 0) : v.headline), thumb: image ? `data:image/jpeg;base64,${image}` : null, keep: live };
 }
 /** `kept`: the result the person pressed Keep on; the panel then says the project's line instead (island.tsx). */
 export function panelView(m: Model, jobs: JobCard[], o: { note: string; status: string; kept?: string | null }): PanelView {

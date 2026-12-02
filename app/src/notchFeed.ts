@@ -113,7 +113,7 @@ export function attentionTop(sessions: readonly AgentSession[]): RankedSession |
   return attentionSummary(sessions).top;
 }
 // M119: the sessions the notch's attention is about, from the model's own waiting states: an approval the person's AI tool
-// waits on, a loop the agent is stuck in, or a task whose last step asked the person. One session per thing waiting on them.
+// waits on, or a loop the agent is stuck in. One session per thing waiting on them.
 export function attentionSessions(m: Model): AgentSession[] {
   const out: AgentSession[] = [];
   const push = (s: AgentSession): void => { const i = out.findIndex((x) => x.id === s.id); if (i >= 0) out[i] = s; else out.push(s); };
@@ -121,7 +121,8 @@ export function attentionSessions(m: Model): AgentSession[] {
   const repo = (r?: string | null): string => r ?? m.folder ?? "";
   for (const a of m.approvals) push({ id: a.id, tool: a.agent, repo: repo(null), state: "needs_approval", summary: a.title, updatedAt: Date.parse(a.expiresAt) || now });
   if (m.stuck) push({ id: `stuck:${m.stuck.index}`, tool: m.stuck.agent ?? m.task?.agent ?? "claude", repo: repo(m.task?.project), state: "blocked", summary: m.stuck.title, updatedAt: now });
-  if (m.task) for (const l of m.task.lines) if (l.outcome === "needs_approval" || l.outcome === "blocked") push({ id: `task:${m.task.agent}:${l.id}`, tool: m.task.agent, repo: repo(m.task.project), state: l.outcome, summary: l.words, updatedAt: now });
+  // M136: a task's own lines are never counted. A line marked needs approval is the same question as its approval above (it
+  // was counted twice), and a line a rule blocked is finished, not waiting: it said "needs you" until the next task.
   return out;
 }
 

@@ -2694,7 +2694,7 @@ export function Card() {
   const resHero = mode === "result" && home.tab === "now" && rcpt && rcptVerdict && (rcptVerdict.proven || rcpt.proof === "failed" || recheckStill)
     // A review's fix that is not proven names the project ("signup-page is not fixed yet."), never its task words ("The
     // what the review found is not fixed yet.").
-    ? resultHero({ project, label: rcpt.rechecked && !rcptVerdict.proven ? "" : m.task?.label ?? "", kind: rcptVerdict.proven ? "proven" : "failed",
+    ? resultHero({ project, label: rcpt.rechecked && !rcptVerdict.proven ? "" : m.task?.label ?? "", kind: rcptVerdict.kind === "proven" ? "proven" : rcptVerdict.proven ? "other" : "failed",
       said: rcptVerdict.proven ? proofSentence(m, true) ?? rcptVerdict.line ?? "" : recheckStill ? S.verdict.stillThere(stillOf(rcpt.rechecked)) : failLead?.why ?? "",
       flagged: !!rcpt.flags?.length || !!rcpt.rechecked?.findings.some((f) => f.outcome === "unsure") })
     : null;
