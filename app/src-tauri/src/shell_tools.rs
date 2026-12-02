@@ -449,10 +449,10 @@ fn save_share_card(image: String, title: String) -> Result<String, String> {
 async fn save_report(window: tauri::WebviewWindow, kind: String, name: String, data: String) -> Result<String, String> {
     use base64::Engine;
     settings::only_card(window.label())?;
-    // M79: with payments on, saving the shareable report needs Pro or a report key for this project. With payments off
-    // (today) nothing is gated, and nothing is read for this.
-    let (includes, covered) = tauri::async_runtime::spawn_blocking(report_inputs).await.unwrap_or((true, true));
-    if !reportkey::save_allowed(license::billing().payments_on(), includes, covered) { return Err("reportNotBought".into()); }
+    // M79 (M138): with payments on, saving the shareable report needs a paid plan or a report credit (spent once per project
+    // on the server, account.rs). With payments off nothing is gated.
+    let project = current_project();
+    tauri::async_runtime::spawn_blocking(move || report_allowed(&project)).await.unwrap_or(Err("unreachable")).map_err(String::from)?;
     let kind = golive::Kind::of(&kind).ok_or("that is not a report")?;
     if data.len() > golive::MAX_BYTES.div_ceil(3) * 4 + 4 { return Err("the report is too big".into()); }
     let bytes = base64::engine::general_purpose::STANDARD.decode(data.as_bytes()).map_err(|_| "that is not a report".to_string())?;

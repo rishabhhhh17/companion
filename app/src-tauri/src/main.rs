@@ -38,10 +38,8 @@ mod frame;
 #[allow(dead_code)]
 mod macos_see;
 mod keystore;
-mod license;
-mod remoteswitch;
-mod reportkey;
-mod trial;
+mod account;
+mod net;
 mod projects;
 mod redact;
 #[allow(dead_code)]
@@ -1572,7 +1570,7 @@ fn main() {
         )
         .manage(runner::Runner::new())
         .invoke_handler({
-            let handler: Box<dyn Fn(tauri::ipc::Invoke) -> bool + Send + Sync> = Box::new(tauri::generate_handler![char_click, island_go, island_chat, home_expand, ui_click, restart_engine, follow_say, flowflow_rest, open_card_cmd, first_run_open, toggle_card, island_click, island_alert, island_state, resize_card, home_geom, home_folded, get_project, list_projects, use_project, pick_project, clone_project, start_in_new_folder, list_made, open_made, reveal_made, trash_made, shared_files_state, save_api_key, remove_api_key, data_inventory, permission_overview, open_permission_page, delete_everything, export_logs, report_problem, create_practice, practice_list, practice_mark, open_practice, restart_practice, remove_practice, remove_all_practices, showme_start, showme_aim, showme_labels, showme_clear, showme_hide, quiet_now, point_problem, do_it_for_me, show_diagram, open_acknowledgements, speak, speak_stop, voice_settings, voice_speed, set_voice_settings, update_status, check_update, install_update, update_note_take, celebrate, save_share_card, copy_link, copy_text, open_link, voice_download, key_map, key_choices, set_key, reset_keys, keys_notice_seen, close_card, send_command, drag_dock, drop_dock, untuck_drag, untuck, settings_get, settings_set, settings_reset, settings_migrate, front_app, app_names, permissions_status, replay_events, ph_consent, ph_ready, ph_disarm, ph_accept, ph_restore, ph_dismiss, ph_answer, eh_consent, eh_dismiss, eh_typed, note_failure, sl_consent, sl_dismiss, drop_now, drop_pick, drop_stop, drop_close, drop_reveal, drop_trim, drop_more, tried_mark, read_document, google_accounts, account_state, google_start, google_disconnect, claude_status, claude_install_now, license_status, license_activate, license_check_now, license_deactivate, plan_open_checkout, plan_open_portal, trial_start, save_report, report_status, report_activate, point_paste, open_in_editor, save_notes, save_receipt, numbers_mail, open_notes_file, ai_tools_find, handoff_prompt, handoff_put_in, peekout_want, peekout_state, tray_do, tray_dot, tray_size]);
+            let handler: Box<dyn Fn(tauri::ipc::Invoke) -> bool + Send + Sync> = Box::new(tauri::generate_handler![char_click, island_go, island_chat, home_expand, ui_click, restart_engine, follow_say, flowflow_rest, open_card_cmd, first_run_open, toggle_card, island_click, island_alert, island_state, resize_card, home_geom, home_folded, get_project, list_projects, use_project, pick_project, clone_project, start_in_new_folder, list_made, open_made, reveal_made, trash_made, shared_files_state, save_api_key, remove_api_key, data_inventory, permission_overview, open_permission_page, delete_everything, export_logs, report_problem, create_practice, practice_list, practice_mark, open_practice, restart_practice, remove_practice, remove_all_practices, showme_start, showme_aim, showme_labels, showme_clear, showme_hide, quiet_now, point_problem, do_it_for_me, show_diagram, open_acknowledgements, speak, speak_stop, voice_settings, voice_speed, set_voice_settings, update_status, check_update, install_update, update_note_take, celebrate, save_share_card, copy_link, copy_text, open_link, voice_download, key_map, key_choices, set_key, reset_keys, keys_notice_seen, close_card, send_command, drag_dock, drop_dock, untuck_drag, untuck, settings_get, settings_set, settings_reset, settings_migrate, front_app, app_names, permissions_status, replay_events, ph_consent, ph_ready, ph_disarm, ph_accept, ph_restore, ph_dismiss, ph_answer, eh_consent, eh_dismiss, eh_typed, note_failure, sl_consent, sl_dismiss, drop_now, drop_pick, drop_stop, drop_close, drop_reveal, drop_trim, drop_more, tried_mark, read_document, google_accounts, account_state, google_start, google_disconnect, claude_status, claude_install_now, plan_status, plan_open_checkout, plan_open_portal, save_report, report_status, point_paste, open_in_editor, save_notes, save_receipt, numbers_mail, open_notes_file, ai_tools_find, handoff_prompt, handoff_put_in, peekout_want, peekout_state, tray_do, tray_dot, tray_size]);
             move |invoke: tauri::ipc::Invoke| {
                 // Hunt 20 Nov: the overlay and follow windows only listen (capabilities/overlay.json); no command of theirs runs.
                 if settings::LISTEN_ONLY.contains(&invoke.message.webview().label()) { invoke.resolver.reject("listen_only"); return true; }
@@ -1762,18 +1760,8 @@ fn main() {
                 runner::Runner::publish(app.handle(), json!({ "v": 1, "id": "app-launch-notice", "type": "app.notice", "message": message }));
             }
             start_runner(app.handle());
-            // Pro's key check (payments on and a key saved only; with payments off this starts nothing).
+            // M138: the plan from the Squibby account: asked 10 seconds after launch, then every 15 minutes (shell_plan.rs).
             start_plan_timer(app.handle());
-            // M79: the remote payments switch, asked once in the background only when the build's own file switch is on
-            // and names an address (today's files do neither, so nothing is asked). Only a plain yes turns payments on;
-            // then the pages and the engine hear the plan and the key check starts. Launch never waits for it.
-            if license::file_billing().asks_remote() {
-                let a = app.handle().clone();
-                std::thread::spawn(move || {
-                    if remoteswitch::ask(license::file_billing(), &remoteswitch::Curl) { plan_push(&a, true); start_plan_timer(&a); }
-                    log("payments_switch", json!({ "on": remoteswitch::said_yes() }));
-                });
-            }
             // The menu bar icon (GLASS, 19 Nov 2026): a template image in the menu bar's own ink, with a small dot when
             // something needs the person (tray_dot). A left click opens the glass popover under it (shell_traypop.rs); a right
             // click keeps the short native menu: Settings…, hide or show, stop everything, quit. Only Settings… opens anything:

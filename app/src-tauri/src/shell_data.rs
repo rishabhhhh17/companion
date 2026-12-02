@@ -12,8 +12,8 @@ async fn data_inventory() -> Value {
         v["practiceCopies"] = json!(practice::copies(&practice_record().0, std::path::Path::new(&home_dir())).len());
         // How many Google accounts are connected: Delete everything disconnects them too (wipe.rs, google.rs forget_all).
         v["googleAccounts"] = json!(google_index().len());
-        // Pro on this Mac (wipe.rs pro_inventory): null while payments are off, so the screen is as it was.
-        v["pro"] = wipe::pro_inventory(license::billing().payments_on(), || keystore::exists(&keystore::service(), license::ACCOUNT), || keystore::exists(&keystore::service(), trial::ACCOUNT));
+        // M138: a paid plan lives on the Squibby account, not on this Mac, so deleting this Mac's data never asks about it.
+        v["pro"] = Value::Null;
         v
     }).await.unwrap_or(Value::Null)
 }
@@ -278,18 +278,7 @@ async fn delete_everything(app: AppHandle, confirm: String, with_projects: bool,
     let asked = tauri::async_runtime::spawn_blocking(confirm_delete_natively).await.unwrap_or(false);
     drop(dialog);
     if !asked { WIPING.store(false, SeqCst); return Err(String::new()); }   // cancelled: nothing happened, nothing to say
-    // "Also turn off Pro on this Mac?" Yes: this Mac's activation is let go at Dodo and the Pro key deleted now, before
-    // anything else is (license.rs). Without an answer from Dodo nothing at all is deleted, so the person can try again or
-    // answer no; the page says so (proUnreachable). The trial's start is always kept (wipe.rs, Option 2).
-    if with_pro == Some(true) && license::billing().payments_on() {
-        let off = tauri::async_runtime::spawn_blocking(|| { let _one = pro_lock(); license::deactivate(license::billing(), &license::Curl, &license::Keychain::new()) }).await.unwrap_or(Err("unreachable"));
-        log("pro_off_for_wipe", json!({ "ok": off.is_ok(), "why": off.as_ref().err() }));
-        match off {
-            Ok(()) | Err("noKey") => {}
-            Err("unreachable") => { WIPING.store(false, SeqCst); return Err("proUnreachable".into()); }
-            Err(_) => { WIPING.store(false, SeqCst); return Err("proKeychain".into()); }
-        }
-    }
+    let _ = with_pro;   // M138: kept for older pages; a paid plan lives on the account and is never touched here.
     let projects: Vec<String> = if with_projects { projects::load(&projects_path()).still_there() } else { vec![] };
     let exe = std::env::current_exe().map_err(|_| { WIPING.store(false, SeqCst); "Could not start the cleanup.".to_string() })?;
     let mut helper = std::process::Command::new(exe);

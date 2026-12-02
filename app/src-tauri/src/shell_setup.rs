@@ -115,7 +115,7 @@ fn google_start(app: AppHandle, window: tauri::WebviewWindow, signin: bool, apps
         let current = GOOGLE_GEN.load(SeqCst) == mine;
         if current { GOOGLE_BUSY.store(false, SeqCst); }
         match r {
-            Ok(()) => { log("google_connected", json!({ "signin": signin, "apps": apps.iter().map(|a| a.word()).collect::<Vec<_>>() })); let _ = app.emit("google-changed", ()); google_push(&app); if signin { hand_key_over(&app, None); } }
+            Ok(()) => { log("google_connected", json!({ "signin": signin, "apps": apps.iter().map(|a| a.word()).collect::<Vec<_>>() })); let _ = app.emit("google-changed", ()); google_push(&app); if signin { hand_key_over(&app, None); plan_push(&app, false); } }
             // A sign in a newer press replaced says nothing: the newer one reports for itself.
             Err(m) if current && m != google::SUPERSEDED => { log("google_failed", json!({})); let _ = app.emit("google-failed", m); }
             Err(_) => {}
@@ -166,6 +166,7 @@ fn google_disconnect(app: AppHandle, window: tauri::WebviewWindow, id: String, s
     let Some(mut k) = google_kept().into_iter().find(|k| k.person.sub == sub) else { return Err("gone".into()) };
     // The account signed in to Squibby: signing it out (or disconnecting it) signs this Mac out of Squibby too.
     if k.signin { squibby_sign_out(); hand_key_over(&app, None); }
+    if k.signin { plan_push(&app, false); }   // M138: signed out, this Mac is Free at once
     if sign_out_only == Some(true) && !k.apps.is_empty() { k.signin = false; google_keep(&k)?; }
     else {
         let token = k.refresh.clone();
@@ -226,7 +227,7 @@ static ENGINE_MANAGED: std::sync::atomic::AtomicBool = std::sync::atomic::Atomic
 /// to the engine. The ID token goes on curl's standard input, never its command line, and is never logged or kept.
 fn squibby_sign_in(id_token: &str) -> Result<(), String> {
     let body = json!({ "idToken": id_token }).to_string();
-    let (code, answer) = license::post_json_with("/usr/bin/curl", &format!("{}/v1/signin/google", runner::ACCOUNT_SERVER), &body)
+    let (code, answer) = net::post_json_with("/usr/bin/curl", &format!("{}/v1/signin/google", runner::ACCOUNT_SERVER), &body)
         .ok_or(concat!("Could not reach ", crate::product!(), ". Check the internet connection and try again."))?;
     let v: Value = serde_json::from_str(&answer).unwrap_or(Value::Null);
     if code != 200 {

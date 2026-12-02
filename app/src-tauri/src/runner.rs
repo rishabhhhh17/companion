@@ -293,10 +293,9 @@ static APPROVALS_SEEN: Mutex<BTreeMap<String, String>> = Mutex::new(BTreeMap::ne
 /// The plan.state line for the engine (protocol/index.ts PlanState): `{v, id, type: "plan.state", plan: "free" | "trial" |
 /// "pro", trialEndsAt?, paymentsOn}`. trialEndsAt (an ISO time) only while a trial is the plan, so the engine can end it on
 /// time by itself. With paymentsOn false the engine gates nothing, whatever the plan says.
-pub fn plan_state_line(d: &crate::license::Decision, payments_on: bool, id: &str) -> Value {
-    let mut v = serde_json::json!({ "v": PROTOCOL_VERSION, "id": id, "type": "plan.state", "plan": d.plan.word(), "paymentsOn": payments_on });
-    if let Some(t) = d.trial_ends_at { v["trialEndsAt"] = serde_json::json!(crate::license::iso(t)); }
-    v
+/// M138: the plan from the Squibby account (account.rs): "free", "pro" or "max". There is no trial (founder, 19 Nov 2026).
+pub fn plan_state_line(plan: &str, payments_on: bool, id: &str) -> Value {
+    serde_json::json!({ "v": PROTOCOL_VERSION, "id": id, "type": "plan.state", "plan": plan, "paymentsOn": payments_on })
 }
 /// The last plan.state sent, without its id.
 static PLAN_SENT: Mutex<Option<Value>> = Mutex::new(None);
@@ -755,27 +754,25 @@ mod tests {
         // A page could otherwise tell the engine it has Pro.
         assert!(check_command(&json!({"v":1,"id":"c","type":"plan.state","plan":"pro","paymentsOn":true})).is_err());
         assert!(!ALLOWED.contains(&"plan.state"));
-        use crate::license::{Decision, Plan, State};
-        let pro = plan_state_line(&Decision { plan: Plan::Pro, state: State::Pro, trial_ends_at: None }, true, "plan-1");
+        let pro = plan_state_line("pro", true, "plan-1");
         assert_eq!(pro, json!({ "v": 1, "id": "plan-1", "type": "plan.state", "plan": "pro", "paymentsOn": true }));
-        let trial = plan_state_line(&Decision { plan: Plan::Trial, state: State::Trial, trial_ends_at: Some(1_209_600) }, true, "plan-2");
-        assert_eq!(trial["trialEndsAt"], "1970-01-15T00:00:00Z");
-        let off = plan_state_line(&Decision { plan: Plan::Free, state: State::Off, trial_ends_at: None }, false, "plan-3");
-        assert_eq!((off["plan"].as_str(), off["paymentsOn"].as_bool()), (Some("free"), Some(false)));
-        for line in [&pro, &trial, &off] {
+        let max = plan_state_line("max", true, "plan-2");
+        let off = plan_state_line("free", false, "plan-3");
+        assert_eq!((off["plan"].as_str(), off["paymentsOn"].as_bool(), max["plan"].as_str()), (Some("free"), Some(false), Some("max")));
+        for line in [&pro, &max, &off] {
             let keys: Vec<&str> = line.as_object().unwrap().keys().map(|k| k.as_str()).collect();
-            assert!(keys.iter().all(|k| ["v", "id", "type", "plan", "trialEndsAt", "paymentsOn"].contains(k)), "{keys:?}");
+            assert!(keys.iter().all(|k| ["v", "id", "type", "plan", "paymentsOn"].contains(k)), "{keys:?}");
         }
     }
     #[test]
     fn the_same_plan_is_not_sent_twice_but_a_change_is() {
-        use crate::license::{Decision, Plan, State};
         let mut last = None;
-        let a = plan_state_line(&Decision { plan: Plan::Free, state: State::Free, trial_ends_at: None }, true, "p1");
+        let a = plan_state_line("free", true, "p1");
         assert!(plan_changed(&mut last, &a));
-        assert!(!plan_changed(&mut last, &plan_state_line(&Decision { plan: Plan::Free, state: State::ProOffline, trial_ends_at: None }, true, "p2")), "the same plan under a new id");
-        assert!(plan_changed(&mut last, &plan_state_line(&Decision { plan: Plan::Pro, state: State::Pro, trial_ends_at: None }, true, "p3")));
-        assert!(plan_changed(&mut last, &plan_state_line(&Decision { plan: Plan::Pro, state: State::Pro, trial_ends_at: None }, false, "p4")), "payments switched");
+        assert!(!plan_changed(&mut last, &plan_state_line("free", true, "p2")), "the same plan under a new id");
+        assert!(plan_changed(&mut last, &plan_state_line("pro", true, "p3")));
+        assert!(plan_changed(&mut last, &plan_state_line("pro", false, "p4")), "payments switched");
+        assert!(plan_changed(&mut last, &plan_state_line("max", false, "p5")), "Pro to Max");
         // The engine is told the plan every time it says hello.
         let main = crate::main_src();
         assert!(main.contains("if t == \"runner.hello\" { hand_key_over(&handle, None); google_push(&handle); plan_push(&handle, true); }"));
@@ -1621,7 +1618,6 @@ mod tests {
     fn the_shell_and_the_engine_agree_on_the_plan_lines() {
         // protocol/fixtures/plan-cases.jsonl is run by runner/test/plan.test.ts too: the plan.state lines the shell makes are
         // exactly the ones the engine accepts, and the engine's plan.usage and plan.limit reach the pages as they were sent.
-        use crate::license::{Decision, Plan, State};
         let cases: Vec<Value> = include_str!("../../../protocol/fixtures/plan-cases.jsonl").lines().filter(|l| !l.trim().is_empty()).map(|l| serde_json::from_str(l).expect("a case is JSON")).collect();
         let bare = |v: &Value| { let mut v = v.clone(); v.as_object_mut().unwrap().remove("id"); v };
         let (mut made, mut events) = (0, 0);
@@ -1633,9 +1629,7 @@ mod tests {
                     assert!(check_command(line).is_err(), "a page may never send the plan: {line}");
                     if let Some(from) = c.get("from") {
                         assert!(ok, "{c}");
-                        let plan = match from["plan"].as_str().unwrap() { "pro" => Plan::Pro, "trial" => Plan::Trial, _ => Plan::Free };
-                        let d = Decision { plan, state: State::Free, trial_ends_at: from.get("trialEndsAtSecs").and_then(Value::as_u64) };
-                        let ours = plan_state_line(&d, from["paymentsOn"].as_bool().unwrap(), line["id"].as_str().unwrap());
+                        let ours = plan_state_line(from["plan"].as_str().unwrap(), from["paymentsOn"].as_bool().unwrap(), line["id"].as_str().unwrap());
                         assert_eq!(bare(&ours), bare(line), "{}", c["case"]);
                         assert_eq!(ours["id"], line["id"]);
                         made += 1;

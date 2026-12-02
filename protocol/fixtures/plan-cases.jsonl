@@ -1,7 +1,7 @@
 {"case": "pro", "kind": "command", "ok": true, "from": {"plan": "pro", "paymentsOn": true}, "line": {"v": 1, "id": "plan-1", "type": "plan.state", "plan": "pro", "paymentsOn": true}}
 {"case": "free", "kind": "command", "ok": true, "from": {"plan": "free", "paymentsOn": true}, "line": {"v": 1, "id": "plan-2", "type": "plan.state", "plan": "free", "paymentsOn": true}}
-{"case": "trial", "kind": "command", "ok": true, "from": {"plan": "trial", "trialEndsAtSecs": 1794648600, "paymentsOn": true}, "line": {"v": 1, "id": "plan-3", "type": "plan.state", "plan": "trial", "trialEndsAt": "2026-11-14T09:30:00Z", "paymentsOn": true}}
-{"case": "trial at the new year", "kind": "command", "ok": true, "from": {"plan": "trial", "trialEndsAtSecs": 1798761600, "paymentsOn": true}, "line": {"v": 1, "id": "plan-4", "type": "plan.state", "plan": "trial", "trialEndsAt": "2027-01-01T00:00:00Z", "paymentsOn": true}}
+{"case": "max", "kind": "command", "ok": true, "from": {"plan": "max", "paymentsOn": true}, "line": {"v": 1, "id": "plan-3", "type": "plan.state", "plan": "max", "paymentsOn": true}}
+{"case": "max, payments off", "kind": "command", "ok": true, "from": {"plan": "max", "paymentsOn": false}, "line": {"v": 1, "id": "plan-4", "type": "plan.state", "plan": "max", "paymentsOn": false}}
 {"case": "payments off", "kind": "command", "ok": true, "from": {"plan": "free", "paymentsOn": false}, "line": {"v": 1, "id": "plan-5", "type": "plan.state", "plan": "free", "paymentsOn": false}}
 {"case": "not a plan", "kind": "command", "ok": false, "line": {"v": 1, "id": "plan-6", "type": "plan.state", "plan": "max", "paymentsOn": true}}
 {"case": "no payments switch", "kind": "command", "ok": false, "line": {"v": 1, "id": "plan-7", "type": "plan.state", "plan": "pro"}}

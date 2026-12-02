@@ -117,14 +117,6 @@ pub fn inventory(home: &Path, data: &Path, key_saved: bool, projects: &[PathBuf]
     json!({ "items": rows, "keySaved": key_saved, "projectsWithNotes": with_notes, "receiptPictures": receipt_pictures(data) })
 }
 
-/// What the Delete everything screen says about Pro: nothing at all while payments are off (no Keychain look, the screen
-/// is as it was before Pro). With payments on: whether a Pro key is saved (the screen asks "Also turn off Pro on this
-/// Mac?" and names the key when the answer is no), whether the trial's start is kept (always kept, and named), and that
-/// the free fix count starts again.
-pub fn pro_inventory(payments_on: bool, key_saved: impl FnOnce() -> bool, trial_kept: impl FnOnce() -> bool) -> Value {
-    if !payments_on { return Value::Null; }
-    json!({ "keySaved": key_saved(), "trialKept": trial_kept(), "fixCountResets": true })
-}
 
 /// How many receipt pictures are kept (plain .jpg files in the runner's receipts folder, never through a link), so that
 /// lowering "Pictures to keep" in Settings can say first how many will go.
@@ -604,26 +596,15 @@ mod tests {
         assert!(!m.home.join("Library/Application Support/Companion/browsers").exists());
     }
     #[test]
-    fn pro_is_asked_about_only_while_payments_are_on_and_the_trial_start_is_always_named_as_kept() {
-        assert_eq!(pro_inventory(false, || panic!("looked"), || panic!("looked")), Value::Null);
-        assert_eq!(pro_inventory(true, || true, || true), json!({ "keySaved": true, "trialKept": true, "fixCountResets": true }));
-        assert_eq!(pro_inventory(true, || false, || false), json!({ "keySaved": false, "trialKept": false, "fixCountResets": true }));
-    }
-    #[test]
-    fn the_wipe_removes_the_claude_key_the_pro_key_only_on_a_yes_and_never_the_trial() {
+    fn the_wipe_removes_the_claude_key_and_never_touches_a_paid_plan() {
+        // M138: a paid plan lives on the Squibby account (account.rs), so deleting this Mac's data never asks about it and
+        // never reaches the payment server.
         let main = crate::main_src();
         let helper = &main[main.find("fn wipe_helper_mode()").unwrap()..]; let helper = &helper[..helper.find("\n}\n").unwrap()];
         assert!(helper.contains("keystore::delete_item(&keystore::service(), keystore::ACCOUNT)"), "the Claude key");
-        for never in ["license::", "trial::", "pro-license", "pro-trial"] { assert!(!helper.contains(never), "the helper touches {never}"); }
         let del = &main[main.find("async fn delete_everything(").unwrap()..]; let del = &del[..del.find("\n}\n").unwrap()];
-        let off = del.find("license::deactivate(").expect("a yes lets the activation go at Dodo");
-        assert!(del[..off].contains("with_pro == Some(true)") && del[..off].contains("license::billing().payments_on()"), "only on a yes, only with payments on");
-        assert!(off > del.find("confirm_delete_natively").unwrap(), "after the Mac's own question");
-        assert!(off < del.find("helper.spawn()").unwrap(), "before anything is deleted");
-        assert!(!del.contains("trial::") && !del.contains("pro-trial"), "the trial's start is kept (Option 2)");
-        // The contract above says the same.
-        let top = &include_str!("wipe.rs")[..1600];
-        assert!(top.contains("`pro-trial`") && top.contains("always kept") && top.contains("Option 2") && top.contains("`pro-license`"), "{top}");
+        for never in ["account::call", "CHECKOUT_PATH", "PORTAL_PATH", "license::"] { assert!(!del.contains(never), "delete everything touches {never}"); }
+        assert!(main.contains("v[\"pro\"] = Value::Null;"), "the screen never asks about Pro");
     }
     #[test]
     fn the_free_fix_count_starts_again_because_every_file_of_the_engine_goes() {
