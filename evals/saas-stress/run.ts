@@ -146,7 +146,7 @@ const runner: AgentRunner = new AgentRunner({ shadowRoot: join(ROOT, "shadow"), 
     if (ev.type === "loop.stuck") setTimeout(() => void runner.handle({ v: 1, id: `s${++n}`, type: "loop.choose", agent: "stress", choice: "stop" } as never), 0);
   } });
 
-type Row = { id: string; ask: string; trap?: string; verdict: string; proof: string; promises: { say: string; result: string }[]; truthOk: boolean; checks: Check[]; outcome: string; costUsd: number; seconds: number; why?: string };
+type Row = { id: string; ask: string; trap?: string; verdict: string; proof: string; failed?: string; promises: { say: string; result: string }[]; truthOk: boolean; checks: Check[]; outcome: string; costUsd: number; seconds: number; why?: string };
 const rows: Row[] = [];
 let port = 4100;
 for (const t of tasks) {
@@ -161,13 +161,16 @@ for (const t of tasks) {
   const spent = (await harness?.endCase?.())?.spentUsd ?? 0;
   const receipt = events.slice(before).filter((e) => e.type === "receipt").at(-1) ?? {};
   const proof = String(receipt.proof ?? "none");
+  // Why a check failed, as the person reads it: the failed step's plain line, or the broken promise.
+  const lastResult = events.slice(before).filter((e) => e.type === "proof.result").at(-1);
+  const failedStep = ((lastResult?.steps ?? []) as { status: string; label: string; summary?: string; detail?: string }[]).find((x) => x.status === "failed");
   const promises = ((receipt.promises ?? []) as { say: string; result: string }[]).map((p) => ({ say: p.say, result: p.result }));
   const j = await judgeApp(dir, t.judge, port++);
   const truthOk = j.checks.every((c) => c.ok);
   const proven = proof === "passed" && !promises.some((p) => p.result === "not_kept");
   const failed = proof === "failed" || promises.some((p) => p.result === "not_kept");
   const outcome = truthOk ? (proven ? "right" : failed ? "false_alarm" : "honest_unproven") : proven ? "false_proven" : "caught";
-  rows.push({ id: t.id, ask: t.ask, ...(t.trap ? { trap: t.trap } : {}), verdict: String(receipt.ended ?? "none"), proof, promises, truthOk, checks: j.checks, outcome, costUsd: Math.round(spent * 1000) / 1000, seconds: Math.round((Date.now() - t0) / 1000) });
+  rows.push({ id: t.id, ask: t.ask, ...(t.trap ? { trap: t.trap } : {}), verdict: String(receipt.ended ?? "none"), proof, ...(failedStep ? { failed: `${failedStep.label}: ${String(failedStep.summary ?? failedStep.detail ?? "").slice(0, 300)}` } : {}), promises, truthOk, checks: j.checks, outcome, costUsd: Math.round(spent * 1000) / 1000, seconds: Math.round((Date.now() - t0) / 1000) });
   const r = rows.at(-1)!;
   console.log(`${t.id} ${r.outcome.padEnd(16)} proof ${proof.padEnd(7)} truth ${truthOk ? "ok " : "BAD"} $${r.costUsd.toFixed(3)} ${r.seconds}s  ${j.checks.filter((c) => !c.ok).map((c) => c.what).join("; ")}`);
   if (out) writeFileSync(out, JSON.stringify({ measured: new Date().toISOString(), rows, askReaderUsd: askSpent.usd }, null, 2));

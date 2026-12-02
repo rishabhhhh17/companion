@@ -2,6 +2,12 @@
 
 What changed, in plain words. Newest first. Written so it can be posted while building in public.
 
+## Tested on a real SaaS app: 2 Dec 2026
+
+- **Squibby was put on a real app.** Claude Code built a full SaaS app (sign in, a database, Stripe in test mode, an admin page) in 18 tasks while Squibby checked each one. 16 were right, 1 was honestly not proven, and 0 were wrongly called proven.
+- **An open admin page is now caught.** If a change removes the sign in guard from a private page, Squibby now finds that the page opens for anyone. Before, the "Sign in" link in most apps' headers fooled it.
+- **No false alarm on webhooks.** Squibby no longer tries to open server addresses like a Stripe webhook as if they were pages.
+
 ## Squibby checks what you asked, even without tests: 2 Dec 2026
 
 - **Your ask becomes checks.** When you ask for something like "add an about us page with our story and put it in the menu", Squibby works out what to look for and tries it in the hidden browser: the page opens, the words are there, the menu link goes to the right page. When all of it is there, your receipt can say "Done and proven", even if your project has no tests.

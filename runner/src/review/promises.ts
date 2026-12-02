@@ -42,10 +42,18 @@ const tidyPath = (p: string) => { const t = p.replace(/[.,;:!?]+$/, "").replace(
 const lower = (s: string) => s.toLowerCase();
 
 /** Whether a promise only names what the ask or the change contains. Used on the rules' promises and on any model's. */
+/** M134 (the SaaS stress test, 2 Dec 2026): an address programs call, not a page a person opens (an API, a webhook, a sign in
+ *  callback, Next's own data). Opening one in a browser is refused on purpose, so it is never checked as a page. */
+const serverPath = (path: string): boolean => {
+  const segs = path.toLowerCase().split("/").filter(Boolean);
+  return ["api", "trpc", "graphql", "_next"].includes(segs[0] ?? "") || segs.some((x) => x === "webhook" || x === "webhooks" || x === "callback");
+};
+
 export function validPromise(p: AskPromise, ask: string, changed: readonly string[], routes: readonly string[] = []): boolean {
   const a = lower(String(ask ?? "")), files = changed.map(lower);
   const pathOk = (path: string | undefined) => {
     if (typeof path !== "string" || path.length > 80 || !/^\/[a-z0-9_\-/.]*$/i.test(path) || path.includes("//") || path.includes("..")) return false;   // M133: a dot for a plain site's about.html
+    if (serverPath(path)) return false;   // M134: an API, webhook or callback address is for programs, never a page to open
     if (path === "/" || routes.includes(path)) return true;   // M133: a page the project really has
     return path.split("/").filter(Boolean).every((seg) => a.includes(lower(seg)) || files.some((f) => f.includes(lower(seg))));
   };

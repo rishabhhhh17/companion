@@ -27,7 +27,7 @@ export type StillUsed = { file: string; by: string; line: number };
 // ---------- what a change touches ----------
 
 const SIGN_IN_PATH = /(^|\/)(auth|login|log-in|logout|signin|sign-in|signup|sign-up|register|session|sessions|oauth|passport|nextauth|clerk|middleware\.[cm]?[jt]sx?$)|auth\.[cm]?[jt]sx?$|(^|[/_.-])(login|signin|signup)/i;
-const SIGN_IN_LINE = /\b(signIn|signOut|signUp|getSession|getServerSession|useSession|currentUser|auth\(\)|onAuthStateChanged|signInWith\w*|createUserWith\w*|verifyIdToken|jwt\.(sign|verify)|bcrypt|passport\.|clerk|NextAuth|supabase\.auth|firebase\/auth|withAuth|requireAuth|isAuthenticated|password)\b/;
+const SIGN_IN_LINE = /\b(signIn|signOut|signUp|getSession|getServerSession|useSession|currentUser|auth\(\)|onAuthStateChanged|signInWith\w*|createUserWith\w*|verifyIdToken|jwt\.(sign|verify)|bcrypt|passport\.|clerk|NextAuth|supabase\.auth|firebase\/auth|withAuth|requireAuth|isAuthenticated|password|getCurrentUser|getUser|requireUser|requireAdmin|isAdmin)\b|\.role\s*[!=]==?|redirect\(\s*['"`]\/(?:login|log-in|signin|sign-in)/;   // M134: an app's own guard (the stress test's admin page)
 const PAY_PATH = /(stripe|payment|payments|checkout|billing|invoice|subscription|subscriptions|paddle|lemonsqueezy|razorpay|paypal|dodo|pricing)/i;
 const PAY_LINE = /\b(stripe|Stripe|paymentIntent|PaymentIntent|checkout\.sessions|createCheckout\w*|billing|subscription|invoice|paypal|razorpay|lemonsqueezy|paddle|amount_total|unit_amount|price_id|priceId)\b/;
 const DATA_PATH = /(^|\/)(db|database|prisma|schema|schemas|migrations?|models?|supabase|firebase|firestore|drizzle|sql|seeds?)(\/|\.|$)|\.(sql|prisma)$|firestore\.rules$|storage\.rules$/i;

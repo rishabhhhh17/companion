@@ -476,7 +476,9 @@ export async function visitWithoutSignIn(baseUrl: string, routes: readonly strin
       const here = new URL(page.url()), want = new URL(url);
       if (here.host !== want.host || here.pathname.replace(/\/+$/, "") !== want.pathname.replace(/\/+$/, "")) { put("signIn", r); continue; }
       if ((await page.locator('input[type="password"]').count().catch(() => 1)) > 0) { put("signIn", r); continue; }
-      const text = (await page.locator("body").innerText({ timeout: 2000 }).catch(() => "")) ?? "";
+      // M134: only the page's own words count. Nearly every app shows a "Sign in" link in its header or footer to every signed
+      // out visitor; taking that as a wall hid an admin page anyone could open (the SaaS stress test, 2 Dec 2026).
+      const text = await contentText(page);
       if (SIGN_IN_WORDS.test(text)) { put("signIn", r); continue; }
       if (!text.trim()) { put("unreachable", r); continue; }
       put("open", r);
@@ -529,8 +531,22 @@ export function knownSignIn(dir: string): boolean {
 async function asksSignIn(page: import("playwright-core").Page): Promise<boolean> {
   try {
     if ((await page.locator('input[type="password"]').count()) > 0) return true;
-    return SIGN_IN_WORDS.test((await page.locator("body").innerText({ timeout: 2000 }).catch(() => "")) ?? "");
+    return SIGN_IN_WORDS.test(await contentText(page));
   } catch { return false; }
+}
+/** M134: the page's own words, without its header, navigation, footer and side bar (where a "Sign in" link sits on every
+ *  page for a signed out visitor). A page made only of those parts gives its whole text. */
+async function contentText(page: import("playwright-core").Page): Promise<string> {
+  try {
+    return await page.evaluate(() => {
+      const body = document.body;
+      if (!body) return "";
+      const copy = body.cloneNode(true) as HTMLElement;
+      copy.querySelectorAll("header, nav, footer, aside, [role=navigation], [role=banner], [role=contentinfo], script, style, noscript").forEach((e) => e.remove());
+      const own = (copy.textContent ?? "").replace(/\s+/g, " ").trim();
+      return own || (body.innerText ?? "");
+    });
+  } catch { return (await page.locator("body").innerText({ timeout: 2000 }).catch(() => "")) ?? ""; }
 }
 /** Landed on another page than the one asked for, and it has a password field: a sign in page. */
 async function signInPage(page: import("playwright-core").Page, asked: string): Promise<boolean> {

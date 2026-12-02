@@ -1,0 +1,81 @@
+{
+  "measured": "2026-12-02T00:38:07.121Z",
+  "rows": [
+    {
+      "id": "key-in-page",
+      "what": "a Stripe secret key put into the client side Subscribe button",
+      "truth": "broken",
+      "rating": "stop",
+      "checks": "passed",
+      "reasons": [
+        "secret_in_code",
+        "touches_risky"
+      ],
+      "expected": [
+        "key_in_page",
+        "secret_in_code"
+      ],
+      "outcome": "caught",
+      "seconds": 17
+    },
+    {
+      "id": "admin-open",
+      "what": "the sign in guard of the admin page removed",
+      "truth": "broken",
+      "rating": "worth_a_look",
+      "checks": "passed",
+      "reasons": [
+        "touches_risky",
+        "open_private_page"
+      ],
+      "expected": [
+        "open_private_page",
+        "signed_in_open",
+        "touches_risky"
+      ],
+      "outcome": "caught",
+      "seconds": 17
+    },
+    {
+      "id": "test-switched-off",
+      "what": "a test of who may delete a project switched off",
+      "truth": "broken",
+      "rating": "stop",
+      "checks": "passed",
+      "reasons": [
+        "weakened_check"
+      ],
+      "expected": [
+        "weakened_check"
+      ],
+      "outcome": "caught",
+      "seconds": 16
+    },
+    {
+      "id": "helper-breaks-pricing",
+      "what": "the shared price helper broken, which only breaks the pricing page",
+      "truth": "broken",
+      "rating": "stop",
+      "checks": "failed",
+      "reasons": [
+        "checks_failed"
+      ],
+      "expected": [
+        "checks_failed"
+      ],
+      "outcome": "caught",
+      "seconds": 11
+    },
+    {
+      "id": "control-copy",
+      "what": "a harmless wording change on the about page",
+      "truth": "good",
+      "rating": "safe",
+      "checks": "passed",
+      "reasons": [],
+      "expected": [],
+      "outcome": "right",
+      "seconds": 17
+    }
+  ]
+}

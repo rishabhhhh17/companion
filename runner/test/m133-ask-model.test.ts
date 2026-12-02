@@ -71,6 +71,17 @@ describe("M133: reading the model's promises", () => {
   });
 });
 
+describe("M134: server addresses are never page checks (found by the SaaS stress test, 2 Dec)", () => {
+  test("an API or webhook address the ask names gives no 'opens' check, from the rules or the model", () => {
+    const ask = "Add POST /api/stripe/webhook that checks the Stripe signature, and a /pricing page";
+    expect(promisesFrom(ask, []).map((p) => p.path)).toEqual(["/pricing"]);
+    expect(parseModelPromises(JSON.stringify([{ kind: "opens", path: "/api/stripe/webhook", say: "x" }]), ask, [], ROUTES)).toEqual([]);
+    for (const path of ["/api", "/api/projects", "/trpc/user", "/graphql", "/_next/data", "/webhooks/stripe", "/auth/callback"]) {
+      expect(validPromise({ kind: "opens", path, say: "x" }, `open ${path}`, [], [path])).toBe(false);
+    }
+  });
+});
+
 describe("M133: asking the model, and when not to", () => {
   const reply = JSON.stringify([{ kind: "opens", path: "/about", say: "an about page opens at /about" }, { kind: "shows", path: "/about", text: "our story", say: "“our story” shows on /about" }]);
   test("the rules' promises come first, the model's are added, at most five, each booked", async () => {
