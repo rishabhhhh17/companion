@@ -227,7 +227,7 @@ export function createProxy(d: Deps): (req: Request) => Promise<Response> {
     // nor at or under a thinking budget, which Anthropic would refuse), and holds only that. S3: a cap on starts a minute.
     const { need, worst, outUsd } = holdOf(checked);
     const minTokens = Math.max(MIN_ANSWER_TOKENS, thinkingBudget(checked.body) + 1);
-    const started = await d.store.start(user.id, { max: maxInFlight, usd: worst, now: now(), limits: plan, id, need, hash: tokenHash,
+    const started = await d.store.start(user.id, { max: d.maxInFlight ?? plan.inFlight, usd: worst, now: now(), limits: plan, id, need, hash: tokenHash,
       outUsd, maxTokens: checked.maxTokens, minTokens, perMinute: d.perMinute ?? REQUESTS_PER_MINUTE });
     if (!started.ok) {
       if (started.why === "over") return overBudget(started.spent, need, plan, user.id);

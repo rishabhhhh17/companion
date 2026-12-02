@@ -206,25 +206,27 @@ describe("tools: only Second Look's capped web search", () => {
 describe("F25 pricing, one price everywhere (M97: F25 as changed 6 Nov 2026, F31)", () => {
   // Changed on purpose in M97: this test pinned $10 and $96 in plans.ts. Prices now live only in app/src/prices.json (M79),
   // so the usage server holds no price at all, and the allowance is checked against that file instead.
-  test("the usage server holds no price: each plan is only a name and its model allowance", () => {
-    for (const p of Object.values(PLANS)) expect(Object.keys(p).sort(), p.name).toEqual(["dailyUsd", "monthlyUsd", "name"]);
-    const src = readFileSync(new URL("../src/plans.ts", import.meta.url), "utf8");
-    expect(src).not.toMatch(/priceUsd|\$\s?(10|20|96|100|144|15)\b/);
-    expect(src).toContain("F31");
+  test("the usage server holds no price: each plan is a name, its model allowance and its requests at once", () => {
+    for (const p of Object.values(PLANS)) expect(Object.keys(p).sort(), p.name).toEqual(["dailyUsd", "inFlight", "monthlyUsd", "name"]);
+    const src = readFileSync(new URL("../src/plans.ts", import.meta.url), "utf8").split("\n").filter((l) => !/^\s*\/\//.test(l)).join("\n");
+    expect(src).not.toMatch(/priceUsd|\$\s?(10|15|19|20|39|96|100|144|180|360)\b/);
   });
-  test("Pro's model allowance stays under its price in prices.json, monthly and yearly", () => {
-    expect(PRICES.proMonthly).toBe(15);
-    expect(PRICES.proYearly).toBe(144);
-    const price: Record<string, number> = { free: 0, pro: Math.min(PRICES.proMonthly, PRICES.proYearly / 12) };
+  test("every plan's model allowance stays under its price in prices.json, monthly and yearly (no plan loses money)", () => {
+    expect([PRICES.proMonthly, PRICES.proYearly, PRICES.maxMonthly, PRICES.maxYearly]).toEqual([19, 180, 39, 360]);
+    const price: Record<string, number> = { free: 0, pro: Math.min(PRICES.proMonthly, PRICES.proYearly / 12), max: Math.min(PRICES.maxMonthly, PRICES.maxYearly / 12) };
     for (const p of Object.values(PLANS)) expect(p.monthlyUsd, p.name).toBeLessThan(Math.max(price[p.name], 2.01));
+    // With Dodo's fee (about 4.5% and $0.40) and the whole allowance used, each paid plan still leaves money.
+    for (const n of ["pro", "max"]) expect(price[n] - (price[n] * 0.045 + 0.4) - PLANS[n].monthlyUsd, n).toBeGreaterThan(5);
   });
-  test("there is no Max plan: only Free and Pro, and a Max entitlement written by a test or by hand reads as free", () => {
-    expect(Object.keys(PLANS)).toEqual(["free", "pro"]);
-    expect(planOf("max")).toBe(PLANS.free);
+  test("M138: Max is the second paid plan: four times Pro's allowance, twice the requests at once; an unknown plan is free", () => {
+    expect(Object.keys(PLANS)).toEqual(["free", "pro", "max"]);
+    expect(PLANS.max).toEqual({ name: "max", dailyUsd: 3, monthlyUsd: 20, inFlight: 8 });
+    expect(PLANS.max.monthlyUsd).toBe(PLANS.pro.monthlyUsd * 4);
+    expect(PLANS.max.inFlight).toBe(PLANS.pro.inFlight * 2);
+    expect(planOf("platinum")).toBe(PLANS.free);
   });
-  test("the Pro allowance is not changed here: $0.75 a day and $5 a month, until the founder sets it after M100 measures fixing", () => {
-    expect(PLANS.pro).toEqual({ name: "pro", dailyUsd: 0.75, monthlyUsd: 5 });
-    expect(PLANS.free).toEqual({ name: "free", dailyUsd: 0.2, monthlyUsd: 2 });
-    expect(readFileSync(new URL("../src/plans.ts", import.meta.url), "utf8")).toMatch(/not been checked against the cost of fixing/);
+  test("the Pro and Free allowances are unchanged: $0.75 a day and $5 a month, $0.20 and $2", () => {
+    expect(PLANS.pro).toEqual({ name: "pro", dailyUsd: 0.75, monthlyUsd: 5, inFlight: 4 });
+    expect(PLANS.free).toEqual({ name: "free", dailyUsd: 0.2, monthlyUsd: 2, inFlight: 4 });
   });
 });

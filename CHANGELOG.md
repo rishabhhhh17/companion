@@ -2,6 +2,15 @@
 
 What changed, in plain words. Newest first. Written so it can be posted while building in public.
 
+## Paying works end to end, and a Max plan: 3 Dec 2026
+
+- **Your plan lives on your Squibby account.** Sign in with Google, pick a plan, pay in your browser, and the plan turns on here by itself a few seconds later. No key to paste.
+- **Two plans.** Pro is $19 a month or $180 a year. Max is $39 a month or $360 a year: four times the AI included each month, the strongest Claude by default, the strongest review on every change, and twice as many AI requests at once. The go live report stays $29, and both plans include it.
+- **Moving from Pro to Max** charges only the difference for the rest of your billing period, and only switches once that payment goes through.
+- **Open billing** opens your billing page in your browser, to change your card, cancel or see invoices. If a payment fails, the plan card says so and how to fix it.
+- **Deleting everything on this Mac never touches your plan.** It lives on your account.
+- Payments are still in test mode. Nothing real is charged yet.
+
 ## Flowflow tells the truth in the notch: 2 Dec 2026
 
 - **No more false "needs you".** When a safety rule blocked a command, the notch kept saying an agent needed you until the next task, and a single question was counted twice. Now it only counts real questions.

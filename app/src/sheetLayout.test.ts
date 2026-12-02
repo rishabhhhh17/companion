@@ -31,7 +31,7 @@ const CAN = !!EXE && existsSync(PW);
 // Never a quiet pass: a Mac without the browser says so in the run's output.
 if (!CAN) console.warn("sheetLayout.test.ts: SKIPPED, no headless browser (open a proof check once in Squibby to install it) or no runner/node_modules");
 
-const LICENSE = { paymentsOn: true, plan: "free", state: "free", key: null, trial: null, trialUsed: true, checkout: { yearly: true, monthly: true, report: true }, portal: false };
+const LICENSE = { signedIn: true, paymentsOn: true, plan: "free", state: "free", checkout: { proMonthly: true, proYearly: true, maxMonthly: true, maxYearly: true, report: true }, portal: false };
 let seq = 0;
 const ev = (o: Record<string, unknown>) => ({ v: 1, id: `s${++seq}`, ...o });
 const REPLAY = [ev({ type: "runner.hello", runnerVersion: "0.0.1", sdk: "test" }), ev({ type: "auth.status", method: "api_key", source: "keychain" })];
@@ -42,7 +42,7 @@ const stub = `(() => {
     get_project: "/Users/me/shop", list_projects: ["/Users/me/shop"], claude_status: { state: "ready" },
     replay_events: ${JSON.stringify(REPLAY)},
     settings_get: { values: { "developer.tools": true }, usual: {}, project: "/Users/me/shop", migrated: ["pageStorage.v1"], problems: [], changed: [] },
-    home_geom: { shown: true }, key_map: null, license_status: ${JSON.stringify(LICENSE)}, practice_list: [], quiet_now: false,
+    home_geom: { shown: true }, key_map: null, plan_status: ${JSON.stringify(LICENSE)}, practice_list: [], quiet_now: false,
     data_inventory: { items: [], keySaved: true, projectsWithNotes: 0 },
   };
   try { localStorage.setItem("companion.onboarded", "1"); } catch {}
@@ -144,7 +144,7 @@ async function open(vp: { width: number; height: number }, path: string[], reduc
 
 const SIZES = { wide: { width: 960, height: 640 }, tall: { width: 688, height: 940 }, narrow: { width: 460, height: 820 } };
 const SHEETS: { name: string; path: string[]; title: string }[] = [
-  { name: "Get Pro", path: ["Settings", "Account", "Get Pro"], title: "Get Pro" },
+  { name: "Get Pro", path: ["Settings", "Account", "See plans"], title: "Plans" },
   { name: "Replace your key", path: ["Settings", "More options", "For developers", "Replace"], title: "Replace your Claude key" },
 ];
 

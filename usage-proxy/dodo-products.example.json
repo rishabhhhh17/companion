@@ -1,5 +1,7 @@
 {
   "REPLACE_WITH_THE_DODO_PRODUCT_ID_FOR_PRO_MONTHLY": { "item": "pro_monthly", "plan": "pro" },
   "REPLACE_WITH_THE_DODO_PRODUCT_ID_FOR_PRO_YEARLY": { "item": "pro_yearly", "plan": "pro" },
+  "REPLACE_WITH_THE_DODO_PRODUCT_ID_FOR_MAX_MONTHLY": { "item": "max_monthly", "plan": "max" },
+  "REPLACE_WITH_THE_DODO_PRODUCT_ID_FOR_MAX_YEARLY": { "item": "max_yearly", "plan": "max" },
   "REPLACE_WITH_THE_DODO_PRODUCT_ID_FOR_THE_REPORT": { "item": "report", "once": true }
 }

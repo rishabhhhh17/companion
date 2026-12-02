@@ -1,4 +1,5 @@
 # F25. Pricing: Free, and Pro at $10 a month
+- **Changed by F35 (3 Dec 2026):** Pro is $19 a month or $180 a year, and Max is back at $39 or $360.
 
 - **Status:** Founder decision, 29 Oct 2026 (picked "Free + Pro $10/mo" from three options in the M28 overhaul).
 - **Date:** 2026-10-29

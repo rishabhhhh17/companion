@@ -59,7 +59,7 @@ describe("how many fixes an allowance covers", () => {
     expect(p.exitCode).toBe(0);
     const out = p.stdout.toString();
     expect(out).toContain("pro: 3 measured fixes.");
-    expect(out).toContain("Pro is $15 a month or $144 a year (app/src/prices.json).");
+    expect(out).toContain("Pro is $19 a month or $180 a year (app/src/prices.json).");
     const bad = Bun.spawnSync(["bun", new URL("../scripts/allowance.ts", import.meta.url).pathname, join(dir, "missing.json")], { stdout: "pipe", stderr: "pipe" });
     expect(bad.exitCode).toBe(1);
     expect(bad.stderr.toString()).toContain("Could not read");

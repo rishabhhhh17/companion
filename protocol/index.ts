@@ -274,11 +274,11 @@ export type EngineWarm = Envelope & { type: "engine.warm" };
 // engine applies that is not its usual value (a missing name is its usual value); projectValues: the named project's own.
 // Each one replaces the one before. The engine checks every value again and keeps them in memory only.
 export type SettingsApply = Envelope & { type: "settings.apply"; values: Record<string, unknown>; project?: string; projectValues?: Record<string, unknown> };
-// The plan on this Mac (F25, T17, payments spec section 9): only the shell sends it (app/src-tauri/src/runner.rs
-// plan_state_line), when the engine says hello and whenever the plan changes; a page cannot (it is not in the shell's
-// ALLOWED). trialEndsAt (an ISO time) only while a trial is the plan, so the engine can end it on time by itself. With
-// paymentsOn false nothing is gated, whatever plan says. It never carries the license key: the engine never gets it.
-export const PLANS = ["free", "trial", "pro"] as const;
+// The plan (M138, T31): the Squibby account's plan, from the shell only (app/src-tauri/src/runner.rs plan_state_line), when
+// the engine says hello and whenever the plan changes; a page cannot (it is not in the shell's ALLOWED). Max covers what
+// Pro covers, and also takes the strongest review on every change. "trial" is still read (an older shell) but no shell
+// sends it any more (founder, 19 Nov 2026: no trial). With paymentsOn false nothing is gated, whatever plan says.
+export const PLANS = ["free", "trial", "pro", "max"] as const;
 export type PlanName = (typeof PLANS)[number];
 export type PlanState = Envelope & { type: "plan.state"; plan: PlanName; trialEndsAt?: string; paymentsOn: boolean };
 // The free fix count (payments spec sections 2 and 9), from the engine (runner/src/plan.ts). Sent only while payments are

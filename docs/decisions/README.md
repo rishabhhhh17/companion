@@ -44,6 +44,7 @@ New decisions get the next number (F13, T16, and so on) and the same layout. A r
 | [F30](F30-a-companion-to-every-ai-coding-tool.md) | A companion to every AI coding tool, for everyone: review every change your AI makes (1 Nov 2026; partly unparks F06) |
 | [F31](F31-yearly-students-and-invites.md) | Yearly billing, a student offer, and invite and earn (13 Nov 2026) |
 | [F32](F32-flowflow-peeks-out-of-the-notch.md) | Flowflow peeks out of the notch while something goes on, and hides when nothing does (14 Nov 2026; amends F28's bare notch at rest) |
+| [F35](F35-pro-and-max-prices.md) | Pro at $19 a month or $180 a year, and Max at $39 or $360 (3 Dec 2026; amends F25 and F31) |
 
 ## Technical decisions (accepted, open items checked where shown)
 

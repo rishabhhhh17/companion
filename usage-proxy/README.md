@@ -212,10 +212,10 @@ Fees, payout timing and terms are Dodo's: read them in the Dodo dashboard and Do
 remote switch, and it stays off until Anthropic confirms in writing (`docs/decisions/F22-company-pays-for-usage-gated.md`).
 
 ### Setting it up (operator, later, after a written yes)
-1. In the Dodo dashboard (test mode first) create the two Pro products, monthly ($15) and yearly ($144) as in `app/src/prices.json` (F31),
-   and the $29 report (one time), and note each product id. Turn license keys off on all three (T31).
+1. In the Dodo dashboard (test mode first) create Pro monthly ($19) and yearly ($180), Max monthly ($39) and yearly ($360) as in
+   `app/src/prices.json` (M138), each with a 20 year subscription period so it renews, and the $29 report (one time), and note each product id. Turn license keys off on all three (T31).
 2. Fill in the product table (M116): each Dodo product id with its item, `{"item": "pro_monthly", "plan": "pro"}`,
-   `{"item": "pro_yearly", "plan": "pro"}` and `{"item": "report", "once": true}`. The shape is in
+   `{"item": "pro_yearly", "plan": "pro"}`, `{"item": "max_monthly", "plan": "max"}`, `{"item": "max_yearly", "plan": "max"}` and `{"item": "report", "once": true}`. The shape is in
    `dodo-products.example.json`. It is read from the `DODO_PRODUCTS` setting. Product ids are never written in code. A product that
    is not in the table is given no plan, and the webhook answers 503 with a plain sentence naming it, so Dodo tries again after you
    fix the table.

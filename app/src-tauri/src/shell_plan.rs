@@ -75,9 +75,10 @@ async fn plan_status() -> Value {
 }
 
 /// Opens the server's Dodo checkout for one item (pro_monthly, pro_yearly, max_monthly, max_yearly, report) in the person's
-/// own browser (only from Home). The server picks the product and the price; the page only names the item.
+/// own browser (only from Home). The server picks the product and the price; the page only names the item. On Pro, a Max
+/// item is a plan change Dodo makes on the card on file: nothing opens. Answers "opened" or "changed".
 #[tauri::command]
-async fn plan_open_checkout(app: AppHandle, window: tauri::WebviewWindow, item: String) -> Result<(), String> {
+async fn plan_open_checkout(app: AppHandle, window: tauri::WebviewWindow, item: String) -> Result<String, String> {
     if settings::only_card(window.label()).is_err() { return Err("notCard".into()); }
     let item = account::item(&item).ok_or("notReady")?;
     let r = tauri::async_runtime::spawn_blocking(move || {
@@ -88,11 +89,10 @@ async fn plan_open_checkout(app: AppHandle, window: tauri::WebviewWindow, item: 
         account::read_pay_answer(account::call(account::CHECKOUT_PATH, &token, Some(&json!({ "item": item }).to_string())))
     }).await.unwrap_or(Err("unreachable"));
     log("plan_checkout", json!({ "item": item, "ok": r.is_ok(), "why": r.as_ref().err() }));
-    let url = r?;
-    open_pay_page(&url)?;
+    let said = match r? { account::Pay::Open(url) => { open_pay_page(&url)?; "opened" } account::Pay::Changed => "changed" };
     FAST_UNTIL.store(secs() + FAST_SECS, std::sync::atomic::Ordering::SeqCst);
     start_plan_timer(&app);
-    Ok(())
+    Ok(said.to_string())
 }
 
 /// Opens Dodo's customer portal (Manage plan: change card, cancel, invoices) in the person's own browser.
@@ -104,7 +104,7 @@ async fn plan_open_portal(app: AppHandle, window: tauri::WebviewWindow) -> Resul
         account::read_pay_answer(account::call(account::PORTAL_PATH, &token, Some("{}")))
     }).await.unwrap_or(Err("unreachable"));
     log("plan_portal", json!({ "ok": r.is_ok(), "why": r.as_ref().err() }));
-    let url = r.map_err(|w| if w == "notReady" { "portalNotReady" } else { w })?;
+    let account::Pay::Open(url) = r.map_err(|w| if w == "notReady" { "portalNotReady" } else { w })? else { return Err("badAnswer".into()) };
     open_pay_page(&url)?;
     FAST_UNTIL.store(secs() + FAST_SECS, std::sync::atomic::Ordering::SeqCst);
     start_plan_timer(&app);

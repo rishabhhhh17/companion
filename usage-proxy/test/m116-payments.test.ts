@@ -16,6 +16,7 @@ import type { SafeEvent } from "../src/proxy.ts";
 import { issueSignInToken, issueToken } from "../src/accounts.ts";
 import { handle as workerHandle, type Env } from "../src/worker.ts";
 import { DurableStore, OWNER, PAYMENTS } from "../src/store-do.ts";
+import { bestPlan } from "../src/store.ts";
 import { FakeNamespace } from "./fake-do.ts";
 import { FakeDurableStore, TEST_STORES, type TestStore } from "./stores.ts";
 import { OWNER_SECRET, withOwnerSig } from "./owner-sig-fixture.ts";
@@ -32,16 +33,16 @@ const LIVE_KEY = "dodo_live_STAND-IN-KEY-MUST-NOT-LEAK-0000";
 const EMAIL = "pat@example.com";
 const OWNER_ID = "google:109876543210";
 // The table as the plan writes it (section 2), with made up ids.
-const TABLE = JSON.stringify({ pdt_month: { item: "pro_monthly", plan: "pro" }, pdt_year: { item: "pro_yearly", plan: "pro" }, pdt_report: { item: "report", once: true } });
+const TABLE = JSON.stringify({ pdt_month: { item: "pro_monthly", plan: "pro" }, pdt_year: { item: "pro_yearly", plan: "pro" }, pdt_max_month: { item: "max_monthly", plan: "max" }, pdt_max_year: { item: "max_yearly", plan: "max" }, pdt_report: { item: "report", once: true } });
 const CATALOG = (() => { const c = parseDodoCatalog(TABLE); if (!c.ok) throw new Error(c.message); return c.catalog; })();
 
 const writesOf = (s: TestStore) => (s instanceof FakeDurableStore ? [...s.fake.objects.values()].reduce((n, o) => n + o.storage.writes, 0) : 0);
 
 // ---- the product table -------------------------------------------------------------------------------------------------------
 describe("the product table (DODO_PRODUCTS) with item names", () => {
-  test("the new form names each item, and the plan map still holds only the two Pro products", () => {
-    expect(CATALOG).toEqual({ plans: { pdt_month: "pro", pdt_year: "pro" }, items: { pro_monthly: "pdt_month", pro_yearly: "pdt_year", report: "pdt_report" }, reports: ["pdt_report"] });
-    expect(parseDodoProducts(TABLE)).toEqual({ ok: true, products: { pdt_month: "pro", pdt_year: "pro" } });
+  test("the new form names each item, and the plan map holds the subscription products, Pro and Max (M138)", () => {
+    expect(CATALOG).toEqual({ plans: { pdt_month: "pro", pdt_year: "pro", pdt_max_month: "max", pdt_max_year: "max" }, items: { pro_monthly: "pdt_month", pro_yearly: "pdt_year", max_monthly: "pdt_max_month", max_yearly: "pdt_max_year", report: "pdt_report" }, reports: ["pdt_report"] });
+    expect(parseDodoProducts(TABLE)).toEqual({ ok: true, products: { pdt_month: "pro", pdt_year: "pro", pdt_max_month: "max", pdt_max_year: "max" } });
   });
   test("the old form (product id to plan name) still reads, with no items", () => {
     expect(parseDodoCatalog('{"pdt_a":"pro"}')).toEqual({ ok: true, catalog: { plans: { pdt_a: "pro" }, items: {}, reports: [] } });
@@ -64,7 +65,7 @@ describe("the product table (DODO_PRODUCTS) with item names", () => {
   test("the example file is the new form, and no product id is written in the source", () => {
     const ex = parseDodoCatalog(readFileSync(join(ROOT, "dodo-products.example.json"), "utf8"));
     expect(ex.ok).toBe(true);
-    if (ex.ok) expect(Object.keys(ex.catalog.items).sort()).toEqual(["pro_monthly", "pro_yearly", "report"]);
+    if (ex.ok) expect(Object.keys(ex.catalog.items).sort()).toEqual(["max_monthly", "max_yearly", "pro_monthly", "pro_yearly", "report"]);
     for (const f of ["dodo.ts", "dodo-api.ts", "billing-routes.ts", "worker.ts"]) expect(readFileSync(join(ROOT, "src", f), "utf8")).not.toMatch(/pdt_[A-Za-z0-9]/);
   });
 });
@@ -512,6 +513,56 @@ for (const kind of TEST_STORES) describe(`${kind.name}: POST /v1/checkout and PO
       }
       expect(r.calls).toEqual([]);
     }
+  });
+  // ---- M138: Max ----
+  test("Free buys Max like Pro: a checkout for the Max product", async () => {
+    const r = rig();
+    const t = await r.signedIn();
+    for (const [item, product] of [["max_monthly", "pdt_max_month"], ["max_yearly", "pdt_max_year"]]) {
+      const res = await r.checkout(t, { item });
+      expect(res.status).toBe(200);
+      expect(r.calls.at(-1)!.url).toBe(`${DODO_TEST_BASE}/checkouts`);
+      expect(r.calls.at(-1)!.body.product_cart).toEqual([{ product_id: product, quantity: 1 }]);
+    }
+  });
+  test("Pro moves up to Max as a plan change on the Pro subscription, kept only once paid; never a second subscription", async () => {
+    const r = rig({ dodo: () => Response.json({ payment_id: null, payment_link: null }) });
+    const t = await r.signedIn();
+    await r.store.applySubscription(OWNER_ID, "sub_pro", { plan: "pro", status: "active" }, NOW - 1000);
+    const res = await r.checkout(t, { item: "max_yearly" });
+    expect(res.status).toBe(200);
+    expect(await res.json()).toEqual({ changed: true });
+    expect(r.calls.length).toBe(1);
+    expect(r.calls[0]).toMatchObject({ url: `${DODO_TEST_BASE}/subscriptions/sub_pro/change-plan`, method: "POST", auth: `Bearer ${TEST_KEY}` });
+    expect(r.calls[0].body).toEqual({ product_id: "pdt_max_year", quantity: 1, proration_billing_mode: "prorated_immediately", on_payment_failure: "prevent_change" });
+    expect(r.events.some((e) => e.kind === "plan_change")).toBe(true);
+  });
+  test("a move up is refused on Max already, on a cancelling Pro, and Pro is never bought on Max", async () => {
+    for (const [sub, item] of [
+      [{ plan: "max", status: "active" }, "max_monthly"], [{ plan: "max", status: "active" }, "pro_monthly"],
+      [{ plan: "pro", status: "cancelling", until: NOW + DAY }, "max_monthly"],
+    ] as const) {
+      const r = rig();
+      const t = await r.signedIn();
+      await r.store.applySubscription(OWNER_ID, "sub_1", sub, NOW - 1000);
+      expect((await r.checkout(t, { item })).status, `${sub.plan} ${sub.status} ${item}`).toBe(409);
+      expect(r.calls).toEqual([]);
+    }
+  });
+  test("a move up Dodo refuses (no card, a failed charge) changes nothing and says so", async () => {
+    const r = rig({ dodo: () => new Response("no", { status: 422 }) });
+    const t = await r.signedIn();
+    await r.store.applySubscription(OWNER_ID, "sub_pro", { plan: "pro", status: "active" }, NOW - 1000);
+    const res = await r.checkout(t, { item: "max_monthly" });
+    expect(res.status).toBe(502);
+    expect((await r.store.billingOf(OWNER_ID)).subs.map(([, x]) => x.plan)).toEqual(["pro"]);
+  });
+  test("while a move up settles and both are open, Max is the plan", async () => {
+    const r = rig();
+    await r.signedIn();
+    await r.store.applySubscription(OWNER_ID, "sub_pro", { plan: "pro", status: "active", renewsOn: NOW + 20 * DAY }, NOW - 2000);
+    await r.store.applySubscription(OWNER_ID, "sub_max", { plan: "max", status: "active", renewsOn: NOW + 5 * DAY }, NOW - 1000);
+    expect(bestPlan((await r.store.billingOf(OWNER_ID)).subs).plan).toBe("max");
   });
   test("an ended subscription, or a cancel whose date has passed, does not block a new Pro", async () => {
     const r = rig();

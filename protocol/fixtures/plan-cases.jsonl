@@ -3,7 +3,7 @@
 {"case": "max", "kind": "command", "ok": true, "from": {"plan": "max", "paymentsOn": true}, "line": {"v": 1, "id": "plan-3", "type": "plan.state", "plan": "max", "paymentsOn": true}}
 {"case": "max, payments off", "kind": "command", "ok": true, "from": {"plan": "max", "paymentsOn": false}, "line": {"v": 1, "id": "plan-4", "type": "plan.state", "plan": "max", "paymentsOn": false}}
 {"case": "payments off", "kind": "command", "ok": true, "from": {"plan": "free", "paymentsOn": false}, "line": {"v": 1, "id": "plan-5", "type": "plan.state", "plan": "free", "paymentsOn": false}}
-{"case": "not a plan", "kind": "command", "ok": false, "line": {"v": 1, "id": "plan-6", "type": "plan.state", "plan": "max", "paymentsOn": true}}
+{"case": "not a plan", "kind": "command", "ok": false, "line": {"v": 1, "id": "plan-6", "type": "plan.state", "plan": "platinum", "paymentsOn": true}}
 {"case": "no payments switch", "kind": "command", "ok": false, "line": {"v": 1, "id": "plan-7", "type": "plan.state", "plan": "pro"}}
 {"case": "the switch as text", "kind": "command", "ok": false, "line": {"v": 1, "id": "plan-8", "type": "plan.state", "plan": "pro", "paymentsOn": "true"}}
 {"case": "a trial end that is only a day", "kind": "command", "ok": false, "line": {"v": 1, "id": "plan-9", "type": "plan.state", "plan": "trial", "trialEndsAt": "2026-11-14", "paymentsOn": true}}

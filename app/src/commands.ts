@@ -7,7 +7,8 @@ import { MODELS } from "../../runner/src/models.ts";
 // A follow up is cut to the same length the runner keeps.
 import { MAX_FOLLOW_UP_CHARS } from "../../runner/src/followup.ts";
 import { defaultOf, validateKey } from "../../protocol/settings.ts";
-import { setting } from "./settingsStore.ts";
+import { setting, storedSetting } from "./settingsStore.ts";
+import { planNow } from "./usePlan.ts";
 import { modelFor } from "./modelChoice.ts";
 import { S } from "./strings.ts";
 
@@ -26,7 +27,8 @@ export function budgetFor(key: "budget.task" | "budget.plan" | "budget.rescue" |
   return c.ok ? (c.value as number) : Number(defaultOf(key));
 }
 // The models (model.work, model.rescue), by option, read as the work starts (modelChoice.ts).
-const workModel = (): string => modelFor("model.work", setting("model.work"));
+// M138: on Max the usual work model is Careful (the strongest), unless the person chose one in Settings themselves.
+const workModel = (): string => modelFor("model.work", planNow().plan === "max" && storedSetting("model.work") === undefined ? "careful" : setting("model.work"));
 const rescueModel = (): string => modelFor("model.rescue", setting("model.rescue"));
 
 // added: files and pictures from the ask box (attachfiles.ts), only when there are some. The engine checks them again.

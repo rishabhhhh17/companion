@@ -1,7 +1,6 @@
-// The plan on this Mac, as Home and Settings read it (the payments spec, section 9a). One store for the window: the shell's
-// license_status once, then its plan-status event, which it sends only while payments are on. With payments off the shell
-// answers { paymentsOn: false } without reading the Keychain or the network, and no event ever comes, so nothing here
-// changes anything. No timer and no network here: Dodo is asked only by the shell.
+// The plan, as Home and Settings read it (M138: the Squibby account's plan). One store for the window: the shell's
+// plan_status once, then its plan-status event each time the shell has asked the account server. No timer and no network
+// here: only the shell asks the server.
 import { useEffect, useState } from "react";
 import { listen, proCommands } from "./tauri.ts";
 import { OFF, statusFrom, type PlanStatus } from "./plan.ts";

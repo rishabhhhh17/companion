@@ -104,6 +104,7 @@ export function trayView(m: Model, now: number, plan: PlanStatus, usage: Usage |
   let planLine: string | null = null;
   if (plan.paymentsOn) {
     if (plan.plan === "pro") planLine = S.glass.planPro;
+    else if (plan.plan === "max") planLine = S.glass.planMax;
     else planLine = usage ? S.glass.planFree(Math.max(0, usage.limit - usage.used), usage.limit) : S.glass.planFreeOnly;
   }
   const actions: TrayView["actions"] = name

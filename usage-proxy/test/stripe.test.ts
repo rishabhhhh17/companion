@@ -38,9 +38,9 @@ describe("what a subscription event means for a user's plan", () => {
     for (const status of ["active", "trialing"]) expect(entitlementFromEvent(sub("customer.subscription.updated", status), PRICES)).toEqual({ userId: "u9", plan: "pro", status: "active" });
     expect(entitlementFromEvent(sub("customer.subscription.created", "active", { items: { data: [{ price: { id: "price_pro_yearly" } }] } }), PRICES)).toEqual({ userId: "u9", plan: "pro", status: "active" });
   });
-  test("a price mapped to the old Max plan is never granted (M97)", () => {
-    const old = { ...PRICES, price_max_monthly: "max" };
-    expect(entitlementFromEvent(sub("customer.subscription.created", "active", { items: { data: [{ price: { id: "price_max_monthly" } }] } }), old)).toBeNull();
+  test("a price mapped to Max grants Max (M138: Max came back)", () => {
+    const withMax = { ...PRICES, price_max_monthly: "max" };
+    expect(entitlementFromEvent(sub("customer.subscription.created", "active", { items: { data: [{ price: { id: "price_max_monthly" } }] } }), withMax)).toMatchObject({ plan: "max", status: "active" });
   });
   test("a late payment keeps the plan for a grace period, marked past due", () => {
     for (const status of ["past_due", "unpaid"]) expect(entitlementFromEvent(sub("customer.subscription.updated", status), PRICES)).toEqual({ userId: "u9", plan: "pro", status: "past_due" });

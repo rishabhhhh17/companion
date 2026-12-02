@@ -14,7 +14,7 @@
 // dodo), so an old app cannot open a checkout that nothing would ever turn into Pro. Logs hold a kind, an owner id and the item.
 import { planNow } from "./account-routes.ts";
 import { PRO_INCLUDES_REPORT } from "./plans.ts";
-import { createCheckout, createPortal, dodoMode, dodoSetup, type DodoApi } from "./dodo-api.ts";
+import { changePlan, createCheckout, createPortal, dodoMode, dodoSetup, type DodoApi } from "./dodo-api.ts";
 import { isCheckoutItem, USER_ID_KEY, type DodoCatalog, type DodoEntitlement, type DodoWebhookDeps, type SubDetail } from "./dodo.ts";
 import { error, jsonNoStore, readCapped } from "./http.ts";
 import { PRODUCT } from "./names.ts";
@@ -126,7 +126,16 @@ export function createBillingRoutes(d: BillingDeps): (req: Request, url: URL) =>
 
     const now = d.now(), billing = await d.store.billingOf(w.userId);
     // Audit run 2, finding 5 re-attack: once Dodo is live, a test mode subscription is not Pro and does not refuse a real one.
-    if (item !== "report" && billing.subs.some(([, s]) => countsNow(s, w.mode === "live") && liveSub(s, now))) return refuse("checkout_already_pro", error(409, "invalid_request_error", ALREADY_PRO_WORDS), w.userId);
+    const open = billing.subs.filter(([, s]) => countsNow(s, w.mode === "live") && liveSub(s, now));
+    if (item !== "report" && open.length) {
+      // M138: a person on Pro may move up to Max: a plan change on their Pro subscription (the difference charged now, the
+      // change kept only once it is paid), never a second subscription. Anything else while a plan is live is refused.
+      const pro = item.startsWith("max_") && !open.some(([, s]) => s.plan === "max") ? open.find(([, s]) => s.plan === "pro" && s.until === undefined) : undefined;
+      if (!pro) return refuse("checkout_already_pro", error(409, "invalid_request_error", ALREADY_PRO_WORDS), w.userId);
+      if (!(await changePlan(w.api, pro[0], productId))) return refuse("change_plan_failed", error(502, "api_error", CHECKOUT_FAILED_WORDS), w.userId);
+      d.log({ kind: "plan_change", userId: w.userId, reason: item });
+      return jsonNoStore({ changed: true });
+    }
     if (item === "report" && PRO_INCLUDES_REPORT && w.plan !== "free") return refuse("checkout_pro_has_report", error(409, "invalid_request_error", PRO_HAS_REPORT_WORDS), w.userId);
     const customerId = billing.customerMode === w.mode ? billing.customerId : null;   // an id from the other Dodo mode is unknown here
     const customer = customerId ? { customer_id: customerId } : billing.email ? { email: billing.email } : null;

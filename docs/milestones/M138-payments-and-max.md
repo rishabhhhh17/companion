@@ -67,3 +67,21 @@ no crossed out price.
 The deploy script refuses Dodo test payments while `PROXY_ON` is on (audit run 2, finding 5). The test run with the founder
 uses a short window: `PROXY_ON` off, deploy, `PAYMENTS_ON` on, the purchases, then `PAYMENTS_ON` off and `PROXY_ON` back on.
 Every step needs the founder's yes.
+
+## What was built (3 Dec 2026)
+
+1. **Done.** `app/src-tauri/src/account.rs` (plan from `/v1/me`, kept offline a day, checkout and portal answers, report
+   use id) and `net.rs`; `shell_plan.rs` rewritten; the license key path removed (`license.rs`, `trial.rs`,
+   `reportkey.rs`, `remoteswitch.rs`, `billing.*.json`); sign in and sign out refresh the plan at once.
+2. **Done.** The plans sheet (Pro and Max), Open billing, the report credit on save; no key field anywhere.
+3. **Done.** `PLANS.max`, `inFlight` per plan in the proxy, `max_monthly` and `max_yearly`, an item must sell its own plan,
+   Pro to Max as Dodo's `change-plan` (`prorated_immediately`, `prevent_change`), Max ranks over Pro.
+4. **Done.** `protocol` PLANS has max; the strong review on every change on Max (`ReviewDeps.plan`); Careful is Max's
+   usual work model unless the person chose one (`commands.ts`).
+5. **Not done, on purpose.** Running the go live check's four parts at once changes behaviour the tests pin (the order
+   the panel fills in, how a stop and an internal break end). The gain is seconds, and it is not a Max promise.
+6. **Done in Dodo test mode:** Max monthly `pdt_0NtDnysZaLqwJbjz4wDzU` ($39), Max yearly `pdt_0NtDnytjJSKSMuDsaO0xA`
+   ($360), both with a 20 year period; Pro monthly and yearly moved to $19 and $180. The server's product table with all
+   five is ready to load at the deploy.
+7. **Done** in this repo (F35, F25, F31, the checklist, lawyer questions, architecture, usage-proxy README, CHANGELOG, the
+   privacy note). The website (separate repo) waits for the founder's pick of the price display.

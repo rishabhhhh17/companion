@@ -164,12 +164,17 @@ pub fn payable_url(url: &str) -> bool {
     host == "dodopayments.com" || host.ends_with(".dodopayments.com")
 }
 
-/// The answer to `/v1/checkout` or `/v1/portal`: the address to open, or a short reason word for the page.
-pub fn read_pay_answer(answer: Option<(u16, String)>) -> Result<String, &'static str> {
+/// What a checkout or the portal answered: a page to open in the browser, or (Pro to Max) a plan change Dodo is making on the
+/// card on file, with nothing to open.
+#[derive(Clone, Debug, PartialEq)]
+pub enum Pay { Open(String), Changed }
+/// The answer to `/v1/checkout` or `/v1/portal`, or a short reason word for the page.
+pub fn read_pay_answer(answer: Option<(u16, String)>) -> Result<Pay, &'static str> {
     let Some((code, body)) = answer else { return Err("unreachable") };
     let v: Value = serde_json::from_str(&body).unwrap_or(Value::Null);
     match code {
-        200 => v.get("url").and_then(Value::as_str).filter(|u| payable_url(u)).map(str::to_string).ok_or("badAnswer"),
+        200 if v.get("changed").and_then(Value::as_bool) == Some(true) => Ok(Pay::Changed),
+        200 => v.get("url").and_then(Value::as_str).filter(|u| payable_url(u)).map(|u| Pay::Open(u.to_string())).ok_or("badAnswer"),
         401 => Err("signIn"),
         402 | 403 => Err("refused"),
         404 => Err("noBilling"),
@@ -309,7 +314,9 @@ mod tests {
     fn only_dodo_addresses_open_and_the_answers_become_short_words() {
         for ok in ["https://test.checkout.dodopayments.com/session/cks_1", "https://checkout.dodopayments.com/buy/x", "https://customer.dodopayments.com/login/abc", "https://test.customer.dodopayments.com/p"] { assert!(payable_url(ok), "{ok}"); }
         for bad in ["http://checkout.dodopayments.com/x", "https://dodopayments.com.evil.io/x", "https://evildodopayments.com/x", "https://checkout.dodopayments.com:444/x", "https://u@checkout.dodopayments.com/x", "javascript:alert(1)", "https://example.com"] { assert!(!payable_url(bad), "{bad}"); }
-        assert_eq!(read_pay_answer(Some((200, r#"{"url":"https://test.checkout.dodopayments.com/session/c"}"#.into()))), Ok("https://test.checkout.dodopayments.com/session/c".into()));
+        assert_eq!(read_pay_answer(Some((200, r#"{"url":"https://test.checkout.dodopayments.com/session/c"}"#.into()))), Ok(Pay::Open("https://test.checkout.dodopayments.com/session/c".into())));
+        assert_eq!(read_pay_answer(Some((200, r#"{"changed":true}"#.into()))), Ok(Pay::Changed), "Pro to Max: nothing to open");
+        assert_eq!(read_pay_answer(Some((200, r#"{"changed":"yes"}"#.into()))), Err("badAnswer"));
         assert_eq!(read_pay_answer(Some((200, r#"{"url":"https://evil.example/x"}"#.into()))), Err("badAnswer"), "a strange address is never opened");
         assert_eq!(read_pay_answer(Some((409, "{}".into()))), Err("alreadyHas"));
         assert_eq!(read_pay_answer(Some((503, "{}".into()))), Err("notReady"));

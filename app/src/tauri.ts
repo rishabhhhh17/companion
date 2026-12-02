@@ -10,18 +10,12 @@ export const listen: Listen = (event, cb) => (T ? T.event.listen(event, cb) : Pr
 // The pages' state (main.rs tick). M55: it no longer names the app in front; only Home hears of it, as a kind (front-kind).
 export type AppState = { clicks: number; card_key: boolean };
 
-// Pro (the payments spec, T17): the shell's plan commands (license.rs, trial.rs). Every one but status works only from Home;
-// each refuses with a short reason word (plan.ts planProblem says it). The key goes to the shell once, from the field the
-// person pasted it in, and comes back only as its last 4 characters. Checkout and billing open in the person's own browser.
+// The plan (M138): the shell's plan commands (shell_plan.rs, account.rs), the plan from the Squibby account. Every one but
+// status works only from Home; each refuses with a short reason word (plan.ts planProblem says it). Checkout and Manage
+// plan open Dodo's own pages in the person's own browser.
 export const proCommands = {
-  status: () => invoke("license_status"),
-  activate: (key: string) => invoke("license_activate", { key }),
-  checkNow: () => invoke("license_check_now"),
-  deactivate: () => invoke("license_deactivate"),
-  openCheckout: (term: "yearly" | "monthly" | "report") => invoke("plan_open_checkout", { term }),
-  // M79: the one time go live report (reportkey.rs). With payments off the status says so and nothing else.
+  status: () => invoke("plan_status"),
+  openCheckout: (item: "pro_monthly" | "pro_yearly" | "max_monthly" | "max_yearly" | "report") => invoke("plan_open_checkout", { item }),
   reportStatus: () => invoke("report_status"),
-  reportActivate: (key: string) => invoke("report_activate", { key }),
   openPortal: () => invoke("plan_open_portal"),
-  startTrial: () => invoke("trial_start"),
 };

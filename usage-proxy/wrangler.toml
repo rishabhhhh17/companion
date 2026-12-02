@@ -47,7 +47,9 @@ routes = [
 
 [vars]
 # none (the default) serves no payment webhook at all. Change to "dodo" when Dodo's account and products are ready.
-PAYMENT_PROVIDER = "dodo"
+# M138 (3 Dec 2026): none in the deployed server until the founder's test window (the deploy script refuses Dodo's test
+# mode while PROXY_ON is on). The window: PROXY_ON off, this line "dodo", deploy, PAYMENTS_ON on, the purchases, then back.
+PAYMENT_PROVIDER = "none"
 # M116: Dodo's address. Test mode until live payments start; then https://live.dodopayments.com, with a dodo_live_ key and
 # `bun run deploy -- --live-payments`. The server makes no checkout while the address and the key's mode disagree.
 DODO_API_BASE = "https://test.dodopayments.com"

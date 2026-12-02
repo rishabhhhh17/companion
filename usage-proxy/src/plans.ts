@@ -1,20 +1,22 @@
-// Plans and limits (F22, M13). The limits are real dollars of Anthropic cost, so they stay true when prices change. One table.
-// Prices are not here: they live only in app/src/prices.json (M79), set by F25 as changed by the founder on 6 Nov 2026 and
-// by F31 (13 Nov 2026). There is one paid plan, Pro, sold monthly and yearly; Max is gone (M97). A plan's model allowance
-// stays well under its price (a test reads prices.json to hold that).
-// The Pro allowance below was sized for the light features this proxy may carry (F22).
-// It has not been checked against the cost of fixing now that Squibby pays for every job (F29). It is not changed here:
-// M100 measures real fixes (runner/scripts/measure-fixes.ts, 10 fixture fixes on Squibby's own loop; real numbers need a
-// run with --spend), allowanceReport below says how many an allowance covers, and the founder sets the number.
-export type Plan = { name: string; dailyUsd: number; monthlyUsd: number };
+// Plans and limits (F22, M13, M138). The limits are real dollars of Anthropic cost, so they stay true when prices change. One
+// table. Prices are not here: they live only in app/src/prices.json (M79): Pro $19 a month or $180 a year, Max $39 or $360
+// (founder, 3 Dec 2026). Max came back (M138; it had gone in M97): four times Pro's allowance and twice the requests at once.
+// A plan's model allowance stays well under its price (a test reads prices.json to hold that): Pro at most $5 of $19, Max at
+// most $20 of $39, so no plan loses money even when every dollar of it is used. Measured (docs/metrics/runs, 2 Dec 2026): a
+// checked ask costs a median $0.08 on Sonnet 5.5, a small fix $0.011; allowanceReport below says how many an allowance covers.
+/** inFlight: how many model requests one person may run at once (each account has its own lane; nobody waits behind others). */
+export type Plan = { name: string; dailyUsd: number; monthlyUsd: number; inFlight: number };
 export const PLANS: Record<string, Plan> = {
-  free: { name: "free", dailyUsd: 0.2, monthlyUsd: 2 },
-  pro: { name: "pro", dailyUsd: 0.75, monthlyUsd: 5 },
+  free: { name: "free", dailyUsd: 0.2, monthlyUsd: 2, inFlight: 4 },
+  pro: { name: "pro", dailyUsd: 0.75, monthlyUsd: 5, inFlight: 4 },
+  max: { name: "max", dailyUsd: 3, monthlyUsd: 20, inFlight: 8 },
 };
 /** F25, M116 section 9 call 3: Pro includes the report (to be confirmed by the founder). While it does, a Pro person is never
  *  sold the report, and starts one without spending a credit. */
 export const PRO_INCLUDES_REPORT = true;
 /** An unknown plan name is never better than free. */
+/** How plans rank: when a person holds two (a move up still settling), the higher one counts. */
+export const PLAN_RANK: Record<string, number> = { free: 0, pro: 1, max: 2 };
 export const planOf = (name: unknown): Plan => (typeof name === "string" && Object.hasOwn(PLANS, name) ? PLANS[name] : PLANS.free);
 
 const pad = (n: number) => String(n).padStart(2, "0");

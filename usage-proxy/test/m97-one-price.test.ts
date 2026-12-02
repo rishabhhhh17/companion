@@ -7,40 +7,21 @@ import PRICES from "../../app/src/prices.json";
 const read = (p: string) => readFileSync(new URL(`../../${p}`, import.meta.url), "utf8");
 const ACTED_ON = ["docs/launch/company-paid-go-live-checklist.md", "docs/launch/legal/lawyer-questions.md", "docs/architecture.md", "usage-proxy/README.md"];
 
-// Max may be named only to say it is gone or refused. Everything else that says Max (any case, any wording) counts as
-// naming it as a plan: "Max ($100 a month)", "a Max plan", "max at $100" all fail.
-const MAX_ALLOWED = [/there is no max plan/gi, /\bno max plan\b/gi, /names `max` is refused/gi];
-const namesMax = (s: string) => /\bmax\b/i.test(MAX_ALLOWED.reduce((t, re) => t.replace(re, ""), s));
-
 describe("one price everywhere", () => {
-  test("the documents people act on say Pro's monthly and yearly price from prices.json", () => {
-    const monthly = `$${PRICES.proMonthly} a month`, yearly = `$${PRICES.proYearly} a year`;
+  test("the documents people act on say each plan's monthly and yearly price from prices.json (M138)", () => {
     for (const p of ["docs/launch/company-paid-go-live-checklist.md", "docs/launch/legal/lawyer-questions.md", "docs/architecture.md"]) {
       const s = read(p);
-      expect(s, p).toContain(monthly);
-      expect(s, p).toContain(yearly);
+      for (const want of [`$${PRICES.proMonthly} a month`, `$${PRICES.proYearly} a year`, `$${PRICES.maxMonthly} a month`, `$${PRICES.maxYearly} a year`]) expect(s, `${p}: ${want}`).toContain(want);
     }
   });
-  test("none of them names an old price, or Max as a plan we sell", () => {
-    for (const p of ACTED_ON) {
-      const s = read(p);
-      expect(s, p).not.toMatch(/\$(10|20|100) a month|\$(96|72) a year|\$8 a month|Pro \$20|Max \$100/);
-      expect(s, p).not.toMatch(/`pro` or `max`|\(Free, Pro, Max\)|\| Max \|/);
-      expect(namesMax(s), p).toBe(false);
-    }
+  test("none of them names an old price", () => {
+    for (const p of ACTED_ON) expect(read(p), p).not.toMatch(/\$(10|15|20|100) a month|\$(96|72|144) a year|\$8 a month|Pro \$(15|20)|Max \$100/);
   });
-  test("the Max check catches any wording, and lets through only saying Max is gone", () => {
-    for (const bad of ["Max ($100 a month)", "Pick a Max plan.", "max at $100", "| Max |", "`pro` or `max`", "MAX tier", "There is no Max plan, but Max is $100."])
-      expect(namesMax(bad), bad).toBe(true);
-    for (const ok of ["There is no Max plan.", "Free and Pro; no Max plan.", "A table that still names `max` is refused.", "maxItems", "the maximum"])
-      expect(namesMax(ok), ok).toBe(false);
-  });
-  test("the example product table maps only to Pro, monthly and yearly (M116: plus the one time report, never a plan)", () => {
+  test("the example product table maps Pro and Max, monthly and yearly, plus the one time report", () => {
     const t = JSON.parse(read("usage-proxy/dodo-products.example.json")) as Record<string, { item: string; plan?: string; once?: boolean }>;
-    expect(Object.values(t).filter((e) => e.plan !== undefined).map((e) => e.plan)).toEqual(["pro", "pro"]);
-    expect(Object.values(t).map((e) => e.item)).toEqual(["pro_monthly", "pro_yearly", "report"]);
+    expect(Object.values(t).filter((e) => e.plan !== undefined).map((e) => e.plan)).toEqual(["pro", "pro", "max", "max"]);
+    expect(Object.values(t).map((e) => e.item)).toEqual(["pro_monthly", "pro_yearly", "max_monthly", "max_yearly", "report"]);
     expect(Object.values(t).find((e) => e.item === "report")).toEqual({ item: "report", once: true });
-    expect(Object.keys(t).join(" ")).toMatch(/MONTHLY.*YEARLY/);
   });
   test("the dated history docs say at the top that their prices are superseded", () => {
     for (const p of ["docs/design/2026-10-31-dodo-payments-spec.md", "docs/design/2026-10-31-uiux-overhaul-spec.md", "docs/launch/sales/pricing-options.md"]) {

@@ -86,6 +86,8 @@ type AgentStart = Extract<Command, { type: "agent.start" }>;
 type ReviewCmd = Extract<Command, { type: "review.now" | "review.dismiss" | "review.fix" | "review.undoPlan" | "review.undo" }>;
 
 export type ReviewDeps = {
+  /** M138: the plan new work follows (PlanGate.planNow), or null while payments are off. Max takes the strong review. */
+  plan?: () => string | null;
   /** Says an event; the caller adds v, id and ts. */
   emit: (e: Record<string, unknown>) => void;
   /** A setting's value in force (RunnerSettings.get): review.mode, review.quietSeconds, flow.on. A project setting
@@ -1195,7 +1197,8 @@ export class ReviewService {
       let lane: "cheap" | "strong" | "none" = "none", note: string | undefined, words: Words | null = null;
       // M57 feature 3: the project's notes for AI tools, only when a model writes the words, quoted to it as data.
       let ruleNotes: RuleFile[] = [];
-      const strong = needsStrongModel(rated.rating, touches);
+      // M138: on Max every review takes the stronger model (the plan pays for it with four times the allowance).
+      const strong = needsStrongModel(rated.rating, touches) || this.deps.plan?.() === "max";
       const rulesOnly = this.deps.rulesOnly?.(b.project) === true;
       // M74: What a review may send to Claude (review.send). Checks only: no model is asked, nothing of the change leaves
       // this Mac, and the card says the rules wrote the words.

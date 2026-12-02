@@ -178,7 +178,7 @@ describe("the copy rules for Settings (the spec, 3.11)", () => {
       S.setRows, S.keyJobLines, S.plan, S.setFrame.noMatch("x"), S.setFrame.moreLink("General", 3), S.setFrame.restorePage("General")]);
     expect(all).not.toMatch(/[–—]/);
     expect(all).not.toMatch(/\b(?:Manage|Submit|Simply|Easily|simply|easily)\b/);
-    expect(S.plan.buttons.billing).toBe("Billing and invoices");
+    expect(S.plan.buttons.billing).toBe("Open billing");
     expect(S.setRows.keySave).toBe("Save key");
     expect(S.settingsOpenSystem).toBe("Open System Settings");
   });

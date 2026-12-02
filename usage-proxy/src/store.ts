@@ -2,7 +2,7 @@
 // requests they have running, and one small record per request (counts and cost, never text). The in memory store below is for
 // tests and a first run; the real one, on Cloudflare Durable Objects (store-do.ts, M99), implements the same interface and the
 // same tests run against both (test/stores.ts).
-import { budgetCheck, dayKey, fitHold, MINUTE_MS, monthKey, type Plan, type Spent } from "./plans.ts";
+import { budgetCheck, dayKey, fitHold, MINUTE_MS, monthKey, PLAN_RANK, type Plan, type Spent } from "./plans.ts";
 import type { Usage } from "./usage.ts";
 import { DELETED_PREFIX, deletedLineLive, deletedUntil, mergeDeletedLines, type DeletedLine } from "./deleted.ts";
 
@@ -53,7 +53,9 @@ function bestOf(subs: readonly [string, Sub][]): OwnerPlan {
   const all = subs.map(([, x]) => x), paid = all.filter((x) => x.plan !== "free");
   const open = paid.filter((x) => x.until === undefined);
   if (open.length) {
-    const b = open.reduce((a, x) => ((x.renewsOn ?? 0) > (a.renewsOn ?? 0) ? x : a));
+    // M138: the higher plan first (Max over Pro while a move up settles), then the newest renew date.
+    const rank = (x: Sub) => PLAN_RANK[x.plan] ?? 0;
+    const b = open.reduce((a, x) => (rank(x) > rank(a) || (rank(x) === rank(a) && (x.renewsOn ?? 0) > (a.renewsOn ?? 0)) ? x : a));
     return { plan: b.plan, status: "active", ...(b.renewsOn !== undefined ? { renewsOn: b.renewsOn } : {}) };
   }
   if (paid.length) {

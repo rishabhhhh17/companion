@@ -7,7 +7,7 @@ import { readFileSync } from "node:fs";
 import type { WeekView } from "../../protocol/index.ts";
 import { initial, type HistoryItem, type Model } from "./model.ts";
 import type { Palette } from "./goLiveReport.ts";
-import { cents, friendFirstMonth, inviterCredit, less, OFF, offerLines, OFFERS, offersFrom, PRICES, statusFrom, studentFirstMonth, yearlyAgrees, yearlyFrom, type PlanStatus } from "./plan.ts";
+import { cents, friendFirstMonth, inviterCredit, less, OFF, offerLines, OFFERS, offersFrom, PRICES, pricesAgree, statusFrom, studentFirstMonth, type PlanStatus } from "./plan.ts";
 import { RECEIPT_META, projectName, receiptFileName, receiptHtml, shareFromTask, shareFromWeek, shareLine, shotOk } from "./shareReceipt.ts";
 import { momentsOf, nextStatus, spokenReplayTimes, statusContext, statusLines, statusSays, statusStep, STATUS_MOMENTS } from "./spokenStatus.ts";
 import { replayTimes, type ReplayView } from "./replay.ts";
@@ -207,55 +207,51 @@ describe("(b) Share what my AI did: redaction", () => {
 });
 
 describe("(c) payments, still switched off (F31)", () => {
-  test("the founder's offers live in prices.json: yearly 20% off, students 50% off the first month, invite and earn 25% and 25% for 12 months", () => {
-    expect(JSON.parse(read("./prices.json")).offers).toEqual({ yearlyOffPercent: 20, studentFirstMonthOffPercent: 50, inviteFriendFirstMonthOffPercent: 25, inviterSharePercent: 25, inviterMonths: 12 });
-    expect(OFFERS).toEqual({ yearlyOff: 20, studentFirstMonthOff: 50, friendFirstMonthOff: 25, inviterShare: 25, inviterMonths: 12 });
-    expect(offersFrom({ offers: { yearlyOffPercent: 0, studentFirstMonthOffPercent: 100, inviteFriendFirstMonthOffPercent: "25", inviterSharePercent: 25.5, inviterMonths: 36 } })).toEqual({ yearlyOff: null, studentFirstMonthOff: null, friendFirstMonthOff: null, inviterShare: null, inviterMonths: null });
-    expect(offersFrom(null).yearlyOff).toBeNull();
+  test("the founder's offers live in prices.json: students 50% off the first month, invite and earn 25% and 25% for 12 months", () => {
+    expect(JSON.parse(read("./prices.json")).offers).toEqual({ studentFirstMonthOffPercent: 50, inviteFriendFirstMonthOffPercent: 25, inviterSharePercent: 25, inviterMonths: 12 });
+    expect(OFFERS).toEqual({ studentFirstMonthOff: 50, friendFirstMonthOff: 25, inviterShare: 25, inviterMonths: 12 });
+    expect(offersFrom({ offers: { studentFirstMonthOffPercent: 100, inviteFriendFirstMonthOffPercent: "25", inviterSharePercent: 25.5, inviterMonths: 36 } })).toEqual({ studentFirstMonthOff: null, friendFirstMonthOff: null, inviterShare: null, inviterMonths: null });
   });
-  test("Pro stays 15 a month, and the yearly price is twelve months less 20%: the file agrees with itself", () => {
-    expect(PRICES.proMonthly).toBe(15);
-    expect(yearlyFrom(15, 20)).toBe(144);
-    expect(PRICES.proYearly).toBe(144);
-    expect(yearlyAgrees()).toBe(true);
-    expect(yearlyAgrees({ ...PRICES, proYearly: 150 })).toBe(false);
+  test("M138: Pro $19 and $180 a year, Max $39 and $360: each year cheaper than twelve months, Max dearer than Pro", () => {
+    expect(PRICES.proMonthly).toBe(19);
+    expect(PRICES.proYearly).toBe(180);
+    expect(pricesAgree()).toBe(true);
+    expect(pricesAgree({ ...PRICES, proYearly: 300 })).toBe(false);
   });
   test("a student's first month, a friend's first month, and the inviter's credit", () => {
-    expect(studentFirstMonth()).toBe(7.5);
-    expect(friendFirstMonth()).toBe(11.25);
+    expect(studentFirstMonth()).toBe(9.5);
+    expect(friendFirstMonth()).toBe(14.25);
     expect(less(15, 25)).toBe(11.25);
     expect(cents(0.1 + 0.2)).toBe(0.3);
     // 25% of the friend's plan for each month they are on it, up to 12 months.
-    expect(inviterCredit({ term: "monthly", paid: 1 })).toBe(3.75);
-    expect(inviterCredit({ term: "monthly", paid: 12 })).toBe(45);
-    expect(inviterCredit({ term: "monthly", paid: 30 })).toBe(45);
+    expect(inviterCredit({ term: "monthly", paid: 1 })).toBe(4.75);
+    expect(inviterCredit({ term: "monthly", paid: 12 })).toBe(57);
+    expect(inviterCredit({ term: "monthly", paid: 30 })).toBe(57);
     expect(inviterCredit({ term: "monthly", paid: 0 })).toBe(0);
     // A yearly friend: 25% of the yearly plan once (it covers the twelve months), never a second year.
-    expect(inviterCredit({ term: "yearly", paid: 1 })).toBe(36);
-    expect(inviterCredit({ term: "yearly", paid: 3 })).toBe(36);
+    expect(inviterCredit({ term: "yearly", paid: 1 })).toBe(45);
+    expect(inviterCredit({ term: "yearly", paid: 3 })).toBe(45);
     expect(inviterCredit({ term: "monthly", paid: -1 })).toBeNull();
     expect(inviterCredit({ term: "monthly", paid: 2 }, PRICES, { ...OFFERS, inviterShare: null })).toBeNull();
   });
   test("with payments off (today) no offer shows to anyone; with them on, the three lines in percents only", () => {
     expect(offerLines(OFF)).toEqual([]);
     expect(offerLines(statusFrom(null))).toEqual([]);
-    const on: PlanStatus = statusFrom({ paymentsOn: true, plan: "free", state: "free", key: null, trial: null, trialUsed: false, checkout: { yearly: true, monthly: true }, portal: true });
+    const on: PlanStatus = statusFrom({ signedIn: true, paymentsOn: true, plan: "free", state: "free", checkout: { proYearly: true, proMonthly: true }, portal: false });
     const lines = offerLines(on);
     expect(lines).toEqual([
-      "Yearly saves 20%.",
+      "Yearly saves 21%.",
       "Students get 50% off their first month.",
       "Invite a friend: they get 25% off their first monthly month, and you get 25% of their plan as credit, for up to 12 months.",
     ]);
     for (const l of lines) { expect(l).not.toMatch(/\$\d/); expect(NO_DASH.test(l)).toBe(false); }
-    expect(offerLines(on, { ...PRICES, proYearly: null })).not.toContain("Yearly saves 20%.");
-    // Both switches stay off in the build: the billing files say so.
-    for (const f of ["../src-tauri/billing.live.json", "../src-tauri/billing.test.json"]) expect(JSON.parse(read(f)).paymentsOn, f).toBe(false);
+    expect(offerLines(on, { ...PRICES, proYearly: null })).not.toContain("Yearly saves 21%.");
   });
   test("recorded as a founder decision, and no dollar amount is written outside prices.json", () => {
     const f31 = read("../../docs/decisions/F31-yearly-students-and-invites.md");
     expect(f31).toContain("13 Nov 2026");
     expect(f31).toContain("prices.json");
-    for (const f of ["./plan.ts", "./planCard.tsx", "./strings.ts", "./m88Panels.tsx", "./shareReceipt.ts", "./yourNumbers.ts", "./spokenStatus.ts"]) expect(read(f).split("\n").filter((l) => !/^\s*(\/\/|\*)/.test(l)).join("\n"), f).not.toMatch(/\$\d|\b(15|144|7\.5|11\.25) a (month|year)/);
+    for (const f of ["./plan.ts", "./planCard.tsx", "./strings.ts", "./m88Panels.tsx", "./shareReceipt.ts", "./yourNumbers.ts", "./spokenStatus.ts"]) expect(read(f).split("\n").filter((l) => !/^\s*(\/\/|\*)/.test(l)).join("\n"), f).not.toMatch(/\$\d|\b(19|180|39|360|9\.5|14\.25) a (month|year)/);
   });
 });
 

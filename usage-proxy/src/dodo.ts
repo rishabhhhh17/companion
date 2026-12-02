@@ -74,7 +74,7 @@ export async function signDodoForTest(id: string, rawBody: string, secret: strin
 
 // ---- the product table (configuration, never code) -------------------------------------------------------------------------------
 /** What the app may ask a checkout for (M116). The server maps each to a Dodo product id from its own table. */
-export const CHECKOUT_ITEMS = ["pro_monthly", "pro_yearly", "report"] as const;
+export const CHECKOUT_ITEMS = ["pro_monthly", "pro_yearly", "max_monthly", "max_yearly", "report"] as const;
 export type CheckoutItem = (typeof CHECKOUT_ITEMS)[number];
 export const isCheckoutItem = (x: unknown): x is CheckoutItem => typeof x === "string" && (CHECKOUT_ITEMS as readonly string[]).includes(x);
 /** Dodo product id to plan name, for the subscription products only. */
@@ -84,7 +84,7 @@ export type DodoProducts = Record<string, string>;
 export type DodoCatalog = { plans: DodoProducts; items: Partial<Record<CheckoutItem, string>>; reports: string[] };
 export type CatalogParsed = { ok: true; catalog: DodoCatalog } | { ok: false; message: string };
 export type ProductsParsed = { ok: true; products: DodoProducts } | { ok: false; message: string };
-const TABLE_SHAPE = 'It should look like {"<dodo product id>": {"item": "pro_monthly", "plan": "pro"}, "<id>": {"item": "report", "once": true}}.';
+const TABLE_SHAPE = 'It should look like {"<dodo product id>": {"item": "pro_monthly", "plan": "pro"}, "<id>": {"item": "max_monthly", "plan": "max"}, "<id>": {"item": "report", "once": true}}.';
 
 /** Reads the operator's table (JSON text, the DODO_PRODUCTS setting). M116 form: each product id maps to its item, as
  *  {"item": "pro_monthly" | "pro_yearly", "plan": "pro"} or {"item": "report", "once": true}. The older form, a product id
@@ -110,6 +110,8 @@ export function parseDodoCatalog(text: string): CatalogParsed {
     } else {
       if (typeof e.plan !== "string" || !Object.hasOwn(PLANS, e.plan) || e.plan === "free" || e.once !== undefined)
         return { ok: false, message: `The Dodo product table gives "${safeText(id)}" the plan "${safeText(e.plan)}", which is not one of our paid plans (${Object.keys(PLANS).filter((p) => p !== "free").join(", ")}).` };
+      // M138: an item sells the plan its name says (pro_monthly sells Pro, max_yearly sells Max), never another.
+      if (!e.item.startsWith(`${e.plan}_`)) return { ok: false, message: `The Dodo product table sells "${e.item}" as the plan "${safeText(e.plan)}". A ${e.item.split("_")[0]} item must be the ${e.item.split("_")[0]} plan.` };
       catalog.plans[id] = e.plan;
     }
     catalog.items[e.item] = id;

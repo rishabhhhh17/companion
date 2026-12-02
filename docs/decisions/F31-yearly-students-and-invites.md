@@ -1,4 +1,5 @@
 # F31. Yearly billing, a student offer, and invite and earn
+- **Changed by F35 (3 Dec 2026):** the yearly prices are $180 (Pro) and $360 (Max), set directly; the 20% rule is replaced. Students and invites stay.
 
 - **Status:** Founder decision, 13 Nov 2026 (choices taken from HeyClicky's plans, which the research of 13 Nov 2026 read on heyclicky.com and in its changelog).
 - **Date:** 2026-11-13

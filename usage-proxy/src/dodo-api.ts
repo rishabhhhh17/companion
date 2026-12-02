@@ -73,6 +73,15 @@ export async function createPortal(api: DodoApi, customerId: string): Promise<st
   return httpsAddress((r as { link?: unknown } | null)?.link);
 }
 
+/** M138: POST /subscriptions/{subscription_id}/change-plan, Pro to Max. The difference for the rest of this period is charged
+ *  now to the card on file, and the plan changes only once that payment goes through (prevent_change): a failed card leaves
+ *  the person on Pro. True when Dodo took the change; the plan itself arrives by the subscription.plan_changed webhook. */
+export async function changePlan(api: DodoApi, subscriptionId: string, productId: string): Promise<boolean> {
+  const r = await call(api, "POST", `/subscriptions/${encodeURIComponent(subscriptionId)}/change-plan`,
+    { product_id: productId, quantity: 1, proration_billing_mode: "prorated_immediately", on_payment_failure: "prevent_change" });
+  return r !== null;
+}
+
 /** GET /payments/{payment_id}: the product ids on a payment, for a payment event that came without product_cart (V4). */
 export async function paymentProducts(api: DodoApi, paymentId: string): Promise<string[] | null> {
   const r = await call(api, "GET", `/payments/${encodeURIComponent(paymentId)}`);

@@ -19,8 +19,8 @@ const row = (o: Partial<HistoryItem> = {}): HistoryItem => ({ id: 1, label: "Fix
 const review = (count: number): ReviewCard => ({ project: P, batch: "rv_1a2b", stage: "ready", files: [], count, capped: false, secretFiles: [], auto: false, proof: false, asked: false, fix: null, note: null, result: null });
 const approval = { approval: "ap_1", agent: "a", checkpoint: "cp", toolUseId: "t", risk: "irreversible", title: "install a package", expiresAt: "2099-01-01T00:00:00Z" };
 const m = (o: Partial<Model> = {}): Model => ({ ...initial(), folder: P, runnerUp: true, helloSeen: true, ...o });
-const pro: PlanStatus = { ...OFF, paymentsOn: true, plan: "pro", state: "pro" };
-const free: PlanStatus = { ...OFF, paymentsOn: true, plan: "free", state: "free" };
+const pro: PlanStatus = { ...OFF, paymentsOn: true, signedIn: true, plan: "pro", state: "active" };
+const free: PlanStatus = { ...OFF, paymentsOn: true, signedIn: true, plan: "free", state: "free" };
 
 describe("the material: Squibby, the usual (M125, the website's look), Glass, or the look from before", () => {
   test("three choices, Squibby first; anything odd is Squibby", () => {

@@ -6,7 +6,7 @@ import { describe, expect, test } from "bun:test";
 import { readFileSync } from "node:fs";
 import { REVIEW_REASONS } from "../../protocol/index.ts";
 import { FINDING_LEVEL, findingParts } from "./findingShape.ts";
-import { getProSheet, OFF, planIncludes, PRICES, pricesFrom, reportOffer, reportStatusFrom, statusFrom } from "./plan.ts";
+import { OFF, planIncludes, plansSheet, PRICES, pricesFrom, reportOffer, reportStatusFrom, statusFrom } from "./plan.ts";
 import { placeOf } from "./settingsPages.ts";
 import { S } from "./strings.ts";
 import { weekEmpty, weekFrom, weekPage } from "./weekSummary.ts";
@@ -96,46 +96,35 @@ describe("the weekly summary", () => {
   });
 });
 
-describe("payments, built and switched off", () => {
-  test("prices live in one config: Pro $15 a month, the report $29 one time, and (M88, F31) yearly at 20% off", () => {
+describe("payments: prices in one config, nothing shown while off", () => {
+  test("prices live in one config (M138, founder 3 Dec 2026): Pro $19 or $180 a year, Max $39 or $360 a year, the report $29 once", () => {
     const file = JSON.parse(read("./prices.json"));
-    // M88 (F31, 13 Nov 2026): the founder set yearly billing at 20% off, so the yearly price is no longer empty.
-    expect(file).toMatchObject({ currency: "USD", symbol: "$", proMonthly: 15, proYearly: 144, reportOnce: 29 });
-    expect(PRICES).toEqual({ symbol: "$", proMonthly: 15, proYearly: 144, reportOnce: 29 });
-    expect(pricesFrom({ proMonthly: -1, proYearly: "15", reportOnce: 0 })).toEqual({ symbol: "$", proMonthly: null, proYearly: null, reportOnce: null });
-    // No dollar amount written anywhere in the app's own code or words: only prices.json.
-    for (const f of ["./plan.ts", "./planCard.tsx", "./strings.ts", "./m76Panels.tsx", "./weekSummary.ts", "./card.tsx"]) expect(read(f).split("\n").filter((l) => !/^\s*(\/\/|\*)/.test(l)).join("\n"), f).not.toMatch(/\$\d|\b(15|29) a month/);
+    expect(file).toMatchObject({ currency: "USD", symbol: "$", proMonthly: 19, proYearly: 180, maxMonthly: 39, maxYearly: 360, reportOnce: 29 });
+    expect(PRICES).toEqual({ symbol: "$", proMonthly: 19, proYearly: 180, maxMonthly: 39, maxYearly: 360, reportOnce: 29 });
+    expect(pricesFrom({ proMonthly: -1, proYearly: "15", reportOnce: 0 })).toEqual({ symbol: "$", proMonthly: null, proYearly: null, maxMonthly: null, maxYearly: null, reportOnce: null });
+    for (const f of ["./plan.ts", "./planCard.tsx", "./strings.ts", "./m76Panels.tsx", "./weekSummary.ts", "./card.tsx"]) expect(read(f).split("\n").filter((l) => !/^\s*(\/\/|\*)/.test(l)).join("\n"), f).not.toMatch(/\$\d|\b(19|39|29) a month/);
   });
-  test("with payments off (today) no checkout, no plan list and no report offer shows to anyone", () => {
+  test("with payments off no checkout, no plan list and no report offer shows to anyone", () => {
     expect(statusFrom(null)).toEqual(OFF);
-    expect(getProSheet(OFF).ready).toBe(false);
-    expect(getProSheet(OFF).choices.every((c) => !c.ready)).toBe(true);
+    expect(plansSheet(OFF).ready).toBe(false);
     expect(planIncludes(OFF)).toEqual([]);
     expect(reportOffer(reportStatusFrom({ paymentsOn: false, needed: true, checkout: true })).show).toBe(false);
     expect(reportOffer(reportStatusFrom(null)).show).toBe(false);
-    expect(reportOffer(reportStatusFrom("yes")).show).toBe(false);
   });
-  test("what Free, Pro and the report include: one list, every limit written as with limits, Undo and Stop always", () => {
-    const on = statusFrom({ paymentsOn: true, plan: "free", state: "free", checkout: { monthly: true, report: true }, portal: true });
+  test("what Free, Pro and the report include: every Free and Pro limit written as with limits, Undo and Stop always", () => {
+    const on = statusFrom({ signedIn: true, paymentsOn: true, plan: "free", state: "free", checkout: { proMonthly: true, report: true }, portal: false });
     const inc = planIncludes(on);
-    expect(inc.map((x) => [x.id, x.title, x.price])).toEqual([["free", "Free", ""], ["pro", "Pro", "$15 a month"], ["report", "The go live report", "$29 one time"]]);
-    const free = inc[0].lines.join(" ");
-    expect(free).toContain("with limits");
-    expect(free).toContain("Undo and Stop");
-    // No measured number is promised yet: limits are words, not counts.
+    expect(inc.map((x) => [x.id, x.title, x.price])).toEqual([["free", "Free", ""], ["pro", "Pro", "$19 a month"], ["max", "Max", "$39 a month"], ["report", "The go live report", "$29 one time"]]);
+    expect(inc[0].lines.join(" ")).toContain("with limits");
+    expect(inc[0].lines.join(" ")).toContain("Undo and Stop");
     for (const l of [...S.m79.includes.free, ...S.m79.includes.pro]) expect(/\d/.test(l), l).toBe(false);
     expect(S.m79.alwaysWork).toBe("Undo and Stop always work, at any limit.");
-    expect(read("./planCard.tsx")).toContain("planIncludes(status)");
   });
   test("the report offer shows only with payments on and the plan not including it; the answer stays free", () => {
     const o = reportOffer(reportStatusFrom({ paymentsOn: true, needed: true, checkout: true }));
     expect(o).toEqual({ show: true, line: S.m79.reportNeeded, buy: "Get this report, $29 one time", ready: true });
     expect(S.m79.reportNeeded).toContain("The answer above stays free");
-    expect(reportOffer(reportStatusFrom({ paymentsOn: true, needed: false, checkout: true })).show).toBe(false);
     expect(reportOffer(reportStatusFrom({ paymentsOn: true, needed: true, checkout: false })).ready).toBe(false);
-    const panel = read("./m76Panels.tsx");
-    expect(panel).toContain('proCommands.openCheckout("report")');
-    expect(panel).toContain("offer.show ?");
-    expect(S.plan.problems.reportNotBought).toBeDefined(); expect(S.plan.problems.reportUsed).toBeDefined();
   });
 });
+

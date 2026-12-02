@@ -2,8 +2,7 @@ import { afterEach, beforeEach, describe, expect, test } from "bun:test";
 import { readFileSync } from "node:fs";
 import {
   DODO_SUBSCRIPTION_EVENTS, DODO_TIMESTAMP_TOLERANCE_SEC, MemoryDodoLedger, MemoryLinkBook, constantTimeEqual, createDodoWebhook, decideDodoEvent,
-  entitledPlan, parseDodoProducts, signDodoForTest, verifyDodoWebhook, type DodoEntitlement, type SafeDodoEvent,
-} from "../src/dodo.ts";
+  entitledPlan, parseDodoProducts, signDodoForTest, verifyDodoWebhook, type DodoEntitlement, type SafeDodoEvent, parseDodoCatalog } from "../src/dodo.ts";
 import { OWNER_SECRET, withOwnerSig } from "./owner-sig-fixture.ts";
 
 // Dodo's secret looks like "whsec_" + base64 (Standard Webhooks). These are made up for the tests.
@@ -110,10 +109,13 @@ describe("the product table is configuration", () => {
   test("a table of product id to plan name is read from JSON", () => {
     expect(parseDodoProducts('{"pdt_a":"pro","pdt_b":"pro"}')).toEqual({ ok: true, products: { pdt_a: "pro", pdt_b: "pro" } });
   });
-  test("a table that still maps a product to the old Max plan is refused, naming the plans there are (M97)", () => {
-    const r = parseDodoProducts('{"pdt_a":"pro","pdt_b":"max"}');
-    expect(r.ok).toBe(false);
-    if (!r.ok) expect(r.message).toContain("(free, pro)");
+  test("M138: Max is a plan again; an item must sell the plan its name says", () => {
+    expect(parseDodoProducts('{"pdt_a":"pro","pdt_b":"max"}').ok).toBe(true);
+    expect(parseDodoCatalog('{"pdt_m":{"item":"max_monthly","plan":"max"},"pdt_y":{"item":"max_yearly","plan":"max"}}').ok).toBe(true);
+    const wrong = parseDodoCatalog('{"pdt_m":{"item":"max_monthly","plan":"pro"}}');
+    expect(wrong.ok).toBe(false);
+    if (!wrong.ok) expect(wrong.message).toContain("must be the max plan");
+    expect(parseDodoCatalog('{"pdt_p":{"item":"pro_monthly","plan":"max"}}').ok).toBe(false);
   });
   test("a plan we do not have, a non text value, or bad JSON is refused in plain words", () => {
     for (const bad of ['{"pdt_a":"enterprise"}', '{"pdt_a":5}', "not json", "[]", "null", '{"":"pro"}', '{"__proto__":"pro"}']) {
@@ -152,8 +154,8 @@ describe("what each Dodo subscription event means for a plan", () => {
       expect(await decide(event(type, "active"))).toMatchObject({ kind: "set", entitlement: pro });
     }
     expect(await decide(event("subscription.plan_changed", "active", { product_id: "pdt_pro_yearly" }))).toMatchObject({ kind: "set", entitlement: { plan: "pro" } });
-    // M97: a product the operator still maps to the old Max plan grants nothing
-    expect(await decideDodoEvent(await withOwnerSig(event("subscription.active", "active", { product_id: "pdt_max" })), { ...PRODUCTS, pdt_max: "max" }, links(), "test", OWNER_SECRET)).toMatchObject({ kind: "unknown_product" });
+    // M138: a product mapped to Max grants Max (a move up from Pro arrives as plan_changed with the Max product)
+    expect(await decideDodoEvent(await withOwnerSig(event("subscription.plan_changed", "active", { product_id: "pdt_max" })), { ...PRODUCTS, pdt_max: "max" }, links(), "test", OWNER_SECRET)).toMatchObject({ kind: "set", entitlement: { plan: "max" } });
   });
   test("an event that says active without a status, or with a status we do not know, grants nothing", async () => {
     expect((await decide(event("subscription.active", undefined)).then((d) => d.kind))).toBe("ignore");
