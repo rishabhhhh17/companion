@@ -214,7 +214,7 @@ describe("wrangler.toml and package.json", () => {
     expect(typeof store.prototype?.fetch).toBe("function");   // a class with fetch, as the binding needs
     expect(entry.default).toBe((await import("../src/worker.ts")).default);
   });
-  test("no account id, only Squibby's own route, no secret value, and payments off", () => {
+  test("no account id, only Squibby's own route, no secret value, and payments only in Dodo's test mode", () => {
     expect(settings).not.toMatch(/account_id/);
     // Live since 28 Nov 2026: the one route is Squibby's own server name, as a custom domain. Nothing else.
     const block = /^routes\s*=\s*\[([^\]]*)\]/m.exec(settings)?.[1] ?? "";
@@ -222,7 +222,10 @@ describe("wrangler.toml and package.json", () => {
     expect(block.match(/pattern\s*=\s*"[^"]*"/g)).toEqual([`pattern = "api.getsquibby.com"`]);
     expect(block).toMatch(/custom_domain\s*=\s*true/);
     expect(settings).toMatch(/^workers_dev = false$/m);
-    expect(settings).toMatch(/^PAYMENT_PROVIDER = "none"$/m);
+    // M137 (3 Dec 2026): Dodo in test mode, founder's call. The webhook route is served, but only on Dodo's test address:
+    // live payments stay a separate step (the live address, live secrets and --live-payments), never by editing this file alone.
+    expect(settings).toMatch(/^PAYMENT_PROVIDER = "(none|dodo)"$/m);
+    expect(settings).toMatch(/^DODO_API_BASE = "https:\/\/test\.dodopayments\.com"$/m);
     expect(toml).not.toMatch(/sk-ant-|whsec_[A-Za-z0-9+/=]{8,}|cmp_[A-Za-z0-9_-]{20,}/);
     expect(settings).not.toMatch(/PROXY_ON\s*=/);   // the switch is never on in the repo
     for (const dev of DEV_ONLY_SETTINGS) expect(settings).not.toContain(dev);   // local only settings are never in the deployed file

@@ -47,7 +47,7 @@ routes = [
 
 [vars]
 # none (the default) serves no payment webhook at all. Change to "dodo" when Dodo's account and products are ready.
-PAYMENT_PROVIDER = "none"
+PAYMENT_PROVIDER = "dodo"
 # M116: Dodo's address. Test mode until live payments start; then https://live.dodopayments.com, with a dodo_live_ key and
 # `bun run deploy -- --live-payments`. The server makes no checkout while the address and the key's mode disagree.
 DODO_API_BASE = "https://test.dodopayments.com"
