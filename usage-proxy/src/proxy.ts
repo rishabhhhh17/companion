@@ -20,7 +20,7 @@ import { error, readCapped } from "./http.ts";
 export { GOOGLE_SIGNIN_PATH } from "./account-routes.ts";
 
 /** `version`: only on update_check, the app version an update check came from (checked to be a version before it is logged). */
-export type SafeEvent = { kind: "refused" | "request" | "upstream_error" | "signin" | "signout" | "checkout" | "portal" | "report_use" | "account_deleted" | "update_check"; userId?: string; reason?: string; model?: string; usd?: number; status?: number; complete?: boolean; version?: string };
+export type SafeEvent = { kind: "refused" | "request" | "upstream_error" | "signin" | "signout" | "checkout" | "plan_change" | "portal" | "report_use" | "account_deleted" | "update_check"; userId?: string; reason?: string; model?: string; usd?: number; status?: number; complete?: boolean; version?: string };
 export type Deps = {
   store: Store;
   anthropicKey: string;
