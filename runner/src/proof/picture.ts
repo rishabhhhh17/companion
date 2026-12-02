@@ -1,7 +1,7 @@
 // Draws the visual receipt: the page as it is now, with what changed circled. Done in the hidden browser, from two
 // pictures of the app being built (never the person's screen). When the words and buttons on the page are the same but
 // it looks different (a colour, a size), the two pictures themselves are compared instead.
-import { chromium } from "playwright-core";
+import { chromium } from "./chromium.ts";
 import { browserExecutable, type PageShot } from "./browser.ts";
 import { changedRegions, type Box } from "./visualdiff.ts";
 
@@ -13,7 +13,7 @@ export async function drawReceipt(before: PageShot | null, after: PageShot, sign
   let how: Picture["how"] = !before ? "all_new" : regions.length ? "page" : "none";
   const exe = browserExecutable();
   if (!exe || signal?.aborted) return { jpeg: after.jpeg, regions, how };
-  const browser = await chromium.launch({ headless: true, executablePath: exe });
+  const browser = await (await chromium()).launch({ headless: true, executablePath: exe });
   const stop = () => { browser.close().catch(() => {}); };
   signal?.addEventListener("abort", stop, { once: true });
   try {

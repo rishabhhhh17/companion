@@ -2,7 +2,7 @@
 // the button on the card (the browser.install command), one download at a time, with its progress said in plain words.
 // A second press while it runs does nothing, and Stop everything (or the app closing) ends it. If the app has to end the
 // engine by force, the installer ends with it (see endWithUs in exec.ts).
-import { chromium } from "playwright-core";
+import { chromium } from "./chromium.ts";
 import { browserInstalled, installBrowser, visibleBrowserExecutable, type InstallOutcome, type InstallProgress, type SignInWindow } from "./browser.ts";
 import { PRODUCT } from "../names.ts";
 
@@ -102,7 +102,7 @@ export function pretendInstaller(stepMs: number): { install: InstallFn; installe
 export const visibleWindow: SignInWindow = {
   ready: () => visibleBrowserExecutable() !== null,
   async open(url, profile) {
-    const ctx = await chromium.launchPersistentContext(profile, { headless: false, executablePath: visibleBrowserExecutable()!, viewport: null });
+    const ctx = await (await chromium()).launchPersistentContext(profile, { headless: false, executablePath: visibleBrowserExecutable()!, viewport: null });
     const page = ctx.pages()[0] ?? await ctx.newPage();
     await page.goto(url, { waitUntil: "domcontentloaded", timeout: 15_000 }).catch(() => {});
     return { state: () => ctx.storageState(), close: () => ctx.close().catch(() => {}) };

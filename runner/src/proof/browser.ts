@@ -12,7 +12,7 @@ import { createHash } from "node:crypto";
 import { existsSync, mkdirSync, readdirSync, readFileSync, rmSync } from "node:fs";
 import { homedir } from "node:os";
 import { dirname, join } from "node:path";
-import { chromium } from "playwright-core";
+import { chromium } from "./chromium.ts";
 import { clip, redact } from "../redact.ts";
 import { runCommand, type RunOptions, type RunResult } from "./exec.ts";
 import { startPublicOnlyProxy, type Lookup } from "./publicProxy.ts";
@@ -225,7 +225,7 @@ export async function browserCheck(url: string, o: BrowserOptions = {}): Promise
   }
   let browser: import("playwright-core").Browser;
   const testArgs = o._testNet?.mapHosts ? [`--host-resolver-rules=${Object.entries(o._testNet.mapHosts).map(([h, ip]) => `MAP ${h} ${ip}`).join(", ")}`] : [];
-  try { browser = await chromium.launch({ headless: true, executablePath: browserExecutable()!, args: [...(door ? (local ? localOnlyArgs(door.port) : publicOnlyArgs(door.port)) : []), ...testArgs] }); }
+  try { browser = await (await chromium()).launch({ headless: true, executablePath: browserExecutable()!, args: [...(door ? (local ? localOnlyArgs(door.port) : publicOnlyArgs(door.port)) : []), ...testArgs] }); }
   catch (e) { door?.stop(); return { ...result, skipped: `The hidden browser could not be started (${(e as Error).message.split("\n")[0]}), so the page was not opened.`, ms: Date.now() - t0 }; }
   // However the check goes, the browser is closed by this deadline, so nothing is left running on the person's Mac.
   let hardStop: ReturnType<typeof setTimeout> | undefined;
@@ -460,7 +460,7 @@ export async function visitWithoutSignIn(baseUrl: string, routes: readonly strin
   const seen = new Set<string>();
   const put = (k: keyof PageVisit, r: string) => { seen.add(r); out[k].push(r); };
   try {
-    browser = await chromium.launch({ headless: true, executablePath: browserExecutable()!, args: local ? localOnlyArgs(door.port) : publicOnlyArgs(door.port) });
+    browser = await (await chromium()).launch({ headless: true, executablePath: browserExecutable()!, args: local ? localOnlyArgs(door.port) : publicOnlyArgs(door.port) });
     const context = await browser.newContext({ serviceWorkers: "block" });
     await context.route("**/*", (route) => (reachableFrom(baseUrl, route.request().url()) ? route.continue() : route.abort("blockedbyclient")));
     await context.routeWebSocket(() => true, (ws) => ws.close({ code: 1008, reason: "A check never connects here" }));

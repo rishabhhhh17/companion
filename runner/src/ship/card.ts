@@ -1,7 +1,7 @@
 // The "it's live" card: a picture to share once a project goes live. The hidden browser opens the live address once
 // (a public page), takes a picture, and lays it out at 1200 by 630 (the size most sites use for link previews) with the
 // project's name, the address and the date. Plain and proud, no hype.
-import { chromium } from "playwright-core";
+import { chromium } from "../proof/chromium.ts";
 import { browserExecutable } from "../proof/browser.ts";
 
 export type ShareCard = { jpeg: string; withShot: boolean };
@@ -35,7 +35,7 @@ ${o.shot ? `<div style="position:absolute;left:560px;top:112px;width:600px;heigh
 export async function makeShareCard(o: { url: string; title: string; date: string; signal?: AbortSignal; timeoutMs?: number }): Promise<ShareCard | null> {
   const exe = browserExecutable();
   if (!exe || o.signal?.aborted) return null;
-  const browser = await chromium.launch({ headless: true, executablePath: exe });
+  const browser = await (await chromium()).launch({ headless: true, executablePath: exe });
   const stop = () => { browser.close().catch(() => {}); };
   o.signal?.addEventListener("abort", stop, { once: true });
   try {

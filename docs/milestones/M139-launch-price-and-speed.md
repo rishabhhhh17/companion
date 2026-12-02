@@ -30,4 +30,32 @@ The founder's pick between the two honest forms in F35: a launch price with a re
 
 ## 2. Speed pass
 
-See "What was measured" below (filled in as it is done).
+### What was measured (3 Dec 2026, this Mac, the real built app, nothing open, 60 seconds)
+
+| Part | Processor | Memory (footprint) |
+|---|---|---|
+| The shell (companion-app) | 0.20% | 34 MB |
+| The engine (bun) | 0.22% | 86 MB |
+| Seven page processes, WebKit's GPU and network | 0.02% | 286 MB |
+| **All of Squibby** | **0.45% of one core** | **about 400 MB** |
+
+- The page speed budgets (M110, `scripts/m110-speed.sh`) all pass: notch ready 54 ms, hover 14 ms, open 29 ms, typing
+  29 ms, done to light 11 ms.
+- Idle processor is already near nothing: every timer and animation loop checked stops or slows when nothing moves
+  (card.tsx clocks run only while Home is open, flow/renderer.ts and flowflow/controller.ts draw only when dirty).
+- Memory was the cost. The engine carried the browser library (playwright-core) from the moment it started: on its own
+  it takes about 75 MB, and it is only needed while a browser check runs.
+
+### What changed
+
+- **The browser library loads on first use** (`runner/src/proof/chromium.ts`; `proof/browser.ts`, `browsersetup.ts`,
+  `picture.ts`, `ship/card.ts`). The idle engine went from about 100 MB to about 40 MB (footprint, the same engine started
+  the same way in a throwaway folder). The first browser check of a run waits for the load once (well under a second).
+  Test: `runner/test/m139-lazy-browser.test.ts` (no file imports it at start; a fresh Bun loading the check modules does
+  not load it).
+
+### Tried and not kept
+
+- Bun's `--smol` for the engine: 97 MB against 100 MB. Not worth a change to how the engine starts.
+- Splitting `strings.ts` (450 KB, in every page) or making fewer windows at launch: the pages already parse and draw
+  within budget, and windows made later would make their first open slower, which the daily feel bar (M110) rules out.
