@@ -878,3 +878,11 @@ test("M139: launchPriceOn, the one check /v1/me, /v1/prices and checkout share",
   await launchPriceOn(LAUNCH_CATALOG, async (m) => { seen.push(m); return 0; }, "live");
   expect(seen).toEqual(["live"]);
 });
+
+test("M139: the whole server answers GET /v1/prices with no sign in, payments on or off", async () => {
+  for (const PAYMENTS_ON of ["on", undefined]) {
+    const r = await workerHandle(new Request("https://api.example/v1/prices"), { STORE: new FakeNamespace(), PAYMENT_PROVIDER: "none", DODO_PRODUCTS: LAUNCH_TABLE, ...(PAYMENTS_ON ? { PAYMENTS_ON } : {}) } as Env, { waitUntil: () => {} }, () => NOW);
+    expect(r.status).toBe(200);
+    expect(await r.json()).toEqual({ launchPrice: true, launchSeats: LAUNCH_SEATS });
+  }
+});
