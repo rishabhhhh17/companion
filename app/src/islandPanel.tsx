@@ -11,7 +11,6 @@
 // work there as always. Stop is the only press that acts here by itself (it stops); a question is answered here only as
 // M23 allows. It never takes the keyboard (the island is a borderless panel). Its height is measured (island.tsx); the
 // quick and job layouts are fixed (LAYOUT_H).
-import { PanelGlass, useBoxIn } from "./fx/panelGlass.tsx";
 import { forwardRef, useEffect, useRef, useState } from "react";
 import { FlowMini } from "./flowflowMini.tsx";
 import type { IslandLineKind } from "./home.ts";
@@ -170,10 +169,9 @@ export const IslandPanel = forwardRef<HTMLDivElement, Props>(function IslandPane
     : null;
   // M96: the pill's words and its dot (notchMinimal.ts hoverPill).
   const pill = hoverPill(action, m, notchPill || undefined);
-  // M143: the pill in WebKit glass (not Stop, the safety action, which keeps its own quiet fill), placed once laid out.
+  // The pill is lavender with its glow (not Stop, the safety action, which keeps its own quiet fill).
   const pillRef = useRef<HTMLButtonElement>(null);
   const glassOn = action.id !== "stop";
-  const pillBox = useBoxIn(pillRef, `${pill.words}|${shown}`);
   // M96: the face or the hello opens the small chat out of the notch (the shell opens Home as before with island.smallChat
   // off). QA1: that click is the person choosing Squibby, so the shell gives the chat the keys as it opens
   // (island.rs click_takes_keys); pointing alone never does (rule 9).
@@ -234,8 +232,8 @@ export const IslandPanel = forwardRef<HTMLDivElement, Props>(function IslandPane
         {/* Feel round 1: with the question's own card under the row (its Allow and Don't allow), the pill does not offer a
             second way to answer the same thing. */}
         {!(hasLive && view.kind === "questions" && action.id === "answer") && <button className="nb-pill" ref={pillRef} type="button" tabIndex={tab} data-act={action.id} data-glass={glassOn ? "" : undefined} aria-label={action.id === "stop" ? stopSay : pill.dot ? `${pill.words}. ${S.m96.waits}` : undefined} title={action.id === "stop" ? keyHint("stop", S.look.stopKeys) : hline?.words ?? undefined} onClick={act}>
-          {/* M143: the pill's face is WebKit glass (fx/panelGlass.tsx), bending the panel's own backdrop under it. */}
-          {glassOn && <PanelGlass box={pillBox} r={14} />}
+          {/* M145 (pure black, 4 Dec 2026): the pill is the approved lavender with its glow, no glass layer over it (the layer sat
+              off by a pixel and showed a doubled edge on the right). */}
           {pill.dot && <span className="nb-dot" aria-hidden="true" />}<span className="nb-pill-words">{pill.words}</span>
         </button>}
         {/* M142 (the founder: "as good as HeyClicky's notch"): no Open Home beside the one action, as the approved M96 mock had it;

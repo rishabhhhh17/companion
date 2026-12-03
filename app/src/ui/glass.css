@@ -6,7 +6,9 @@
 /* ---------- Home's body: the notch's black at the top, melting into the glass (G1.4) ---------- */
 /* The shape grows out of the notch in black, as before (homeShape.css). Once open, its body pieces fade and the glass shows:
    the black strip under the notch stays (the band and its shoulders are never hidden). Opacity only, never the blur (G5.4). */
-[data-material="glass"] .card.home, [data-material="glass"] .home-stage[data-told] .home-frame > .card.home {
+/* M145 (the founder, 4 Dec 2026: pure black, like the best notch apps): Home drawn as the notch's shape ([data-told]) stays the
+   notch's black, with no see through tint and no macOS glass under it; only a Home with no shape keeps the tint. */
+[data-material="glass"] .card.home:not(.home-stage[data-told] .card.home) {
   /* No backdrop-filter here: in a see through window it would blur only the page itself (nothing is behind Home's page),
      and it would make Home the box its fixed layers (sheets, menus) are placed in. The desktop's blur is macOS's own,
      under the page (shell_traypop.rs home_glass_sync). */
@@ -14,7 +16,7 @@
 }
 /* M142: the black holds until macOS's blur is under it (shell_traypop.rs HOME_FX_AFTER_MS, --seq-home-glass-at), then fades into
    it, so Home is never bare see through between the two. */
-[data-material="glass"] .home-stage[data-told][data-phase="open"] .hs > span { opacity: 0; transition: transform var(--dur-notch-open-h) var(--ease-notch-open-h), opacity var(--dur-1) var(--ease-out) var(--seq-home-glass-at); }
+/* M145: the body pieces never fade: the shape is black all the way down (the M142 fade into macOS's glass is gone). */
 /* The floating layer's one shadow (G1.5) and a hairline down the sides and round the foot (G1.3). */
 [data-material="glass"] .home-stage .hs::after { box-shadow: var(--mat-shadow); }
 [data-material="glass"] .home-stage[data-told] .home-frame::after { --edge: var(--mat-edge); }
@@ -72,6 +74,9 @@
 [data-material="glass"] .home :is(.ui-card, .panel, .ui-group) { box-shadow: none; }
 /* M110 polish pass: the sticky ask box at the foot of Now uses the near-solid glass tokens so scrolled rows never bleed through it. */
 [data-material="glass"] .home[data-side] .work > .askwrap { --band: var(--mat-tint-solid); }
+/* M145: under the notch, the band behind the ask box is the surface's own black, so what scrolls under it fades into black
+   instead of showing a lighter strip. */
+[data-material="glass"] .home-stage[data-told] .home .work > .askwrap { --band: var(--notch); }
 [data-material="glass"] .home .askwrap .ask { background: var(--mat-overlay); }
 /* The small chat out of the notch: the same glass under its words (the mockup's chat), its dotted grid kept faint. */
 [data-material="glass"] .home[data-chat] .notch-chat { background-color: transparent; }
@@ -142,3 +147,17 @@ html.tray-page, body.tray-page { margin: 0; background: transparent; }
    tokens are see through (--surface-2 is 10% white), so anything that floats over the page takes the near solid overlay
    made for it, never a step of glass. */
 [data-material="glass"] :is(.ui-sheet, .ui-menu-list, .ui-pop, .ui-toast) { background: var(--mat-overlay); }
+
+/* M145 (the founder's screenshot, 4 Dec 2026: Settings' last row sliced by the panel's edge; the setup card sliced by the ask
+   box): under the notch, what scrolls on goes under a short fade into the surface's black, never a hard cut. */
+[data-material="glass"] .home-stage[data-told] .home[data-more] .work > .askwrap::after {
+  content: ""; position: absolute; z-index: -1; inset: calc(var(--space-6) * -1) calc(var(--space-6) * -1) 0; border-top: 0;
+  background: var(--notch); pointer-events: none;
+  -webkit-mask-image: linear-gradient(180deg, transparent 0, var(--mask-solid) var(--space-6));
+  mask-image: linear-gradient(180deg, transparent 0, var(--mask-solid) var(--space-6));
+}
+[data-material="glass"] .home-stage[data-told] .home[data-view="settings"] .settings-content {
+  -webkit-mask-image: linear-gradient(180deg, var(--mask-solid) calc(100% - var(--space-6)), transparent);
+  mask-image: linear-gradient(180deg, var(--mask-solid) calc(100% - var(--space-6)), transparent);
+  padding-bottom: var(--space-6);
+}

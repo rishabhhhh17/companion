@@ -18,7 +18,9 @@ export type DayPart = keyof typeof S.glass.part;
 export function partOfDay(hour: number): DayPart {
   if (hour >= 5 && hour < 12) return "morning";
   if (hour >= 12 && hour < 17) return "afternoon";
-  return "evening";
+  if (hour >= 17 && hour < 22) return "evening";
+  // The founder's screenshot, 4 Dec 2026: "Evening" at 12:20 AM. Late at night it is a plain Hi.
+  return "night";
 }
 
 const projectOf = (m: Model): string => m.task?.project ?? m.folder ?? "";

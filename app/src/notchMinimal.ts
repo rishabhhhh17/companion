@@ -44,13 +44,15 @@ export const hoverGreeting = (typed: unknown, greet?: string): string => {
 
 /** M142 (the founder, 3 Dec 2026: "it just should be some greeting"): the greeting by the time of day, lowercase as the
  *  notch says everything: "good evening, rishabh", or "good evening" with no name typed. The person's own greeting
- *  (notch.greet) still wins. Morning until noon, afternoon until six, evening after (also at night). */
+ *  (notch.greet) still wins. Morning until noon, afternoon until six, evening until ten, then a plain hey. */
 export const hoverGreetingAt = (typed: unknown, greet: string | undefined, now: number): string => {
   const g = (greet ?? "").trim().toLowerCase();
   if (g) return g;
   const h = new Date(now).getHours();
-  const part = h >= 5 && h < 12 ? "morning" : h >= 12 && h < 18 ? "afternoon" : "evening";
   const n = firstName(typed);
+  // M145 (the founder's screenshot at 12:20 AM said "Evening"): from 22:00 to 5:00 it is a plain hey.
+  if (h >= 22 || h < 5) return (n ? S.m96.hey(n) : S.m96.heyThere).toLocaleLowerCase();
+  const part = h < 12 ? "morning" : h < 18 ? "afternoon" : "evening";
   return S.m142.greet(part, n ? n.toLocaleLowerCase() : "");
 };
 

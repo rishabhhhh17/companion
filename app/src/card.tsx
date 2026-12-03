@@ -2445,11 +2445,14 @@ export function Card() {
   // The layout (look.layout, M51): wide, the usual, has the places and the recent work in a list on the left (homeSide.tsx)
   // while it fits (homeLayout.ts sideOn); then the top row has no places of its own. Tall is the one column from before.
   const layout = layoutOf(useSetting("look.layout"));
-  const side = sideOn({ layout, text: textSizeFrom(useSetting("display.textSize")), onboarded, tab: home.tab });
+  const sideFits = sideOn({ layout, text: textSizeFrom(useSetting("display.textSize")), onboarded, tab: home.tab });
   // GLASS (19 Nov 2026, the founder picked direction B): the glass material puts the places in a tablist in the middle of
   // the top, under the notch's black strip with the greeting (glassHome.tsx); the side keeps the recent work. Before keeps
   // everything as it was.
   const glassOn = materialOf(useSetting("look.material")) !== "classic" && onboarded;
+  // M145 (4 Dec 2026): with the places as tabs, the side holds the project's recent work and tools, so with no project open it
+  // is not drawn; an empty black column beside the work read as broken.
+  const side = sideFits && (!glassOn || !!m.folder);
   // What stops any work (the audit, item 12) and changes waiting for a review (item 11): each leads Now when it is there.
   const [claudeSt, setClaudeSt] = useClaudeStatus();
   // F29 (28 Nov 2026): on Squibby's server, is this Mac signed in? Asked as Home opens and after every Google sign in or out.

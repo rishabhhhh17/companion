@@ -17,7 +17,9 @@ describe("M142: the greeting says the time of day", () => {
     expect(hoverGreetingAt("Rishabh", undefined, at(9))).toBe("good morning, rishabh");
     expect(hoverGreetingAt("Rishabh", undefined, at(14))).toBe("good afternoon, rishabh");
     expect(hoverGreetingAt("Rishabh", undefined, at(20))).toBe("good evening, rishabh");
-    expect(hoverGreetingAt("", undefined, at(2))).toBe("good evening");
+    // M145: late at night a plain hey, never "evening" at 2 AM.
+    expect(hoverGreetingAt("", undefined, at(2))).toBe("hey there");
+    expect(hoverGreetingAt("Rishabh", undefined, at(23))).toBe("hey rishabh");
   });
   test("the person's own greeting (notch.greet) still wins", () => {
     expect(hoverGreetingAt("Rishabh", "Yo", at(9))).toBe("yo");
@@ -80,12 +82,13 @@ describe("M142: Home is never bare see through while its glass arrives", () => {
     expect(fx).toContain("if !fresh || HOME_FX_PENDING.swap(true, Ordering::SeqCst) { return; }");
     expect(fx).toMatch(/let hide = \|\| \{\n\s+HOME_FX_GEN\.fetch_add\(1, Ordering::SeqCst\);\n\s+HOME_FX_PENDING\.store\(false, Ordering::SeqCst\);/);
   });
-  test("the page holds its black until the blur is under it, on the same number", () => {
-    const ms = Number(/const HOME_FX_AFTER_MS: u64 = (\d+);/.exec(fx)![1]);
-    const tokens = readFileSync(new URL("./ui/tokens.css", import.meta.url), "utf8");
-    expect(tokens).toContain(`--seq-home-glass-at: ${ms}ms;`);
+  // M145 (the founder, 4 Dec 2026: pure black): Home under the notch never fades into glass, and macOS's glass is never laid
+  // under it or under the notch's panel.
+  test("M145: the shape stays black, and neither Home nor the notch's panel gets macOS's glass", () => {
     const glass = readFileSync(new URL("./ui/glass.css", import.meta.url), "utf8");
-    expect(glass).toContain("opacity var(--dur-1) var(--ease-out) var(--seq-home-glass-at)");
+    expect(glass).not.toMatch(/\.hs > span \{ opacity: 0/);
+    expect(fx).toContain('let glass = false && setting_now("look.material")');
+    expect(fx).toContain('let on = false && out && clear');
   });
 });
 

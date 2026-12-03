@@ -1074,7 +1074,7 @@ export const S = {
   },
   /** GLASS (19 Nov 2026): the one line greeting beside the notch and the menu bar's glass popover (glass.ts, trayPanel.tsx). */
   glass: {
-    part: { morning: "Morning", afternoon: "Afternoon", evening: "Evening" },
+    part: { morning: "Morning", afternoon: "Afternoon", evening: "Evening", night: "Hi" },
     nothing: "Nothing needs you",
     starting: "Starting up",
     // The GLASS review: "Working on make the button blue" read badly; the task's own words follow a colon.
@@ -3067,7 +3067,7 @@ export const S = {
     signOut: "Sign out",
     signedIn: (name: string, email: string) => (name ? `${name}, ${email}` : email),
     connectTitle: "Connections",
-    connectOff: "To connect another Google account, turn on Watch routines first.",
+    connectOff: "Gmail, Calendar and Drive connect through Watch routines, which is off.",
     connectLine: "Connect a Google account so Squibby can use Gmail, Calendar or Drive when you ask. Sending an email, adding an event or sharing a file always waits for your OK.",
     apps: { gmail: "Gmail", calendar: "Calendar", drive: "Drive" } as Record<string, string>,
     appLines: { gmail: "Search, read and draft emails (never sends on its own)", calendar: "See your events, find a free time, add an event after you OK it", drive: "Read the files you open or pick with Squibby" } as Record<string, string>,

@@ -69,7 +69,9 @@ describe("the list on the left", () => {
 describe("Home draws the wide layout", () => {
   test("Home says its layout, and draws the list only when sideOn says so", () => {
     expect(card).toContain('const layout = layoutOf(useSetting("look.layout"));');
-    expect(card).toContain("const side = sideOn({ layout, text: textSizeFrom(useSetting(\"display.textSize\")), onboarded, tab: home.tab });");
+    expect(card).toContain("const sideFits = sideOn({ layout, text: textSizeFrom(useSetting(\"display.textSize\")), onboarded, tab: home.tab });");
+    // M145: with the places as tabs (glass), no side without a project; it was an empty column.
+    expect(card).toContain("const side = sideFits && (!glassOn || !!m.folder);");
     expect(card).toMatch(/<main className=\{`card home[^`]*`\}[^>]*data-layout=\{layout\}[^>]*data-side=\{side \? "" : undefined\}/);
     expect(card).toContain("{side && <HomeSide ");
     // The work is one column beside the list: the bar, the status, the ask box, the results.

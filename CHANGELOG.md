@@ -2,6 +2,13 @@
 
 What changed, in plain words. Newest first. Written so it can be posted while building in public.
 
+
+## The notch in pure black: 4 Dec 2026 (not released)
+
+- **The notch's panel and Home are now one black shape** that grows out of the notch, like the best notch apps. The see through glass, the pale box behind the panel and the bars across the menu bar are gone.
+- **Nothing gets cut off.** What doesn't fit scrolls and fades out softly at the edge.
+- **No empty column** beside the work when no project is open.
+- **The right greeting at night:** a plain hey, not "Evening" at midnight.
 ## Richer moments: 3 Dec 2026 (not released)
 
 - **A proven result shows its receipt as a real slip**, floating over slow moving light, with the checks that passed.

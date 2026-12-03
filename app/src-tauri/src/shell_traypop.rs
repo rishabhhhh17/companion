@@ -45,7 +45,9 @@ fn island_glass_sync(mode: island::Mode, kind: island::Kind, size: (f64, f64)) {
     use objc2_app_kit::NSWorkspace;
     let out = matches!(mode, island::Mode::Peek | island::Mode::WingsPeek);
     let clear = !NSWorkspace::sharedWorkspace().accessibilityDisplayShouldReduceTransparency();
-    let on = out && clear && setting_now("look.material") != json!("classic");
+    // M145 (the founder, 4 Dec 2026: pure black): the notch's panel is the notch's own black, never glass. The view stays made
+    // and hidden, so the choice can come back by changing this one line.
+    let on = false && out && clear && setting_now("look.material") != json!("classic");
     let was = ISLAND_FX_ON.swap(on, Ordering::SeqCst);
     if was != on { if let Some(app) = APP.get() { let _ = app.emit_to("island", "island-glass", json!({ "on": on })); } }
     ISLAND_FX.with(|f| {
@@ -265,7 +267,8 @@ fn stop_everything_from_menu(app: &AppHandle) {
 /// shape has grown, and goes at once when Home starts to fold or the material is Before. Main thread.
 fn home_glass_sync() {
     let Some(mtm) = MainThreadMarker::new() else { return };
-    let glass = setting_now("look.material") != json!("classic");
+    // M145 (the founder, 4 Dec 2026: pure black): Home under the notch is the notch's black; macOS's glass is never laid under it.
+    let glass = false && setting_now("look.material") != json!("classic");
     let shown = HOME_SHOWN.load(Ordering::SeqCst) && HOME_FOLDING.load(Ordering::SeqCst) == 0;
     let body = HOME_RECTS.lock().unwrap_or_else(|e| e.into_inner()).last().copied();
     let hide = || {

@@ -48,7 +48,9 @@ describe("the greeting beside the notch: one line, only what is true now", () =>
     expect(partOfDay(6)).toBe("morning");
     expect(partOfDay(12)).toBe("afternoon");
     expect(partOfDay(17)).toBe("evening");
-    expect(partOfDay(2)).toBe("evening");
+    expect(partOfDay(2)).toBe("night");
+    expect(partOfDay(21)).toBe("evening");
+    expect(partOfDay(22)).toBe("night");
   });
   test("nothing waiting: Evening. Nothing needs you.", () => {
     expect(glassGreeting(m(), NOW, 19)).toBe("Evening. Nothing needs you.");

@@ -25,7 +25,8 @@ describe("M143: the four repos, used the lab's way", () => {
       for (const m of src.matchAll(/^import [^;]*?from "(\.\.?\/[^"]+\.tsx?)";/gm)) walk(new URL(m[1], url));
     };
     walk(new URL("./islandPanel.tsx", import.meta.url));
-    expect(seen.has(new URL("./fx/panelGlass.tsx", import.meta.url).pathname)).toBe(true);
+    // M145: the pill has no glass layer any more (pure black notch); the walk still covers everything the panel imports.
+    expect(seen.has(new URL("./islandPanel.tsx", import.meta.url).pathname)).toBe(true);
   });
   test("the heavy parts load only when shown: each is a dynamic import, and only fx/ files name the libraries", () => {
     const lazy = read("./fx/lazy.tsx");
