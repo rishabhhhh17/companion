@@ -12,7 +12,9 @@
      under the page (shell_traypop.rs home_glass_sync). */
   background-color: var(--mat-tint);
 }
-[data-material="glass"] .home-stage[data-told][data-phase="open"] .hs > span { opacity: 0; transition: transform var(--dur-notch-open-h) var(--ease-notch-open-h), opacity var(--dur-2) var(--ease-out); }
+/* M142: the black holds until macOS's blur is under it (shell_traypop.rs HOME_FX_AFTER_MS, --seq-home-glass-at), then fades into
+   it, so Home is never bare see through between the two. */
+[data-material="glass"] .home-stage[data-told][data-phase="open"] .hs > span { opacity: 0; transition: transform var(--dur-notch-open-h) var(--ease-notch-open-h), opacity var(--dur-1) var(--ease-out) var(--seq-home-glass-at); }
 /* The floating layer's one shadow (G1.5) and a hairline down the sides and round the foot (G1.3). */
 [data-material="glass"] .home-stage .hs::after { box-shadow: var(--mat-shadow); }
 [data-material="glass"] .home-stage[data-told] .home-frame::after { --edge: var(--mat-edge); }

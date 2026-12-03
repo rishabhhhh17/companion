@@ -68,3 +68,18 @@ describe("M142: the hover panel is glass from its first frame", () => {
     expect(css).toContain('.island[data-glass]:is([data-mode="peek"], [data-mode="wingsPeek"]) .island-shape { background: linear-gradient(to bottom, var(--notch) 0, var(--notch) var(--row), transparent');
   });
 });
+
+describe("M142: Home is never bare see through while its glass arrives", () => {
+  const fx = readFileSync(new URL("../src-tauri/src/shell_traypop.rs", import.meta.url), "utf8");
+  test("the blur waits once per open (a height change while it opens no longer starts the wait again, so it always arrives)", () => {
+    expect(fx).toContain("if !fresh || HOME_FX_PENDING.swap(true, Ordering::SeqCst) { return; }");
+    expect(fx).toMatch(/let hide = \|\| \{\n\s+HOME_FX_GEN\.fetch_add\(1, Ordering::SeqCst\);\n\s+HOME_FX_PENDING\.store\(false, Ordering::SeqCst\);/);
+  });
+  test("the page holds its black until the blur is under it, on the same number", () => {
+    const ms = Number(/const HOME_FX_AFTER_MS: u64 = (\d+);/.exec(fx)![1]);
+    const tokens = readFileSync(new URL("./ui/tokens.css", import.meta.url), "utf8");
+    expect(tokens).toContain(`--seq-home-glass-at: ${ms}ms;`);
+    const glass = readFileSync(new URL("./ui/glass.css", import.meta.url), "utf8");
+    expect(glass).toContain("opacity var(--dur-1) var(--ease-out) var(--seq-home-glass-at)");
+  });
+});

@@ -67,8 +67,12 @@ static TRAYPOP_DOT: AtomicBool = AtomicBool::new(false);
 static TRAYPOP_AT: Mutex<Option<(traypop::Frame, traypop::Frame)>> = Mutex::new(None);
 /// Home's blur: shown for this open (HOME_GEN-like), so a fade that arrives after a close does nothing.
 static HOME_FX_GEN: AtomicU64 = AtomicU64::new(0);
-/// How long Home's shape takes to grow before its blur fades in under it (homeShape.ts: width, then height, about 380 ms).
-const HOME_FX_AFTER_MS: u64 = 380;
+/// How long Home's shape takes to grow before its blur shows under it (homeShape.ts: about 340 ms on one spring). M142: 300,
+/// and the page holds its black until then (glass.css --seq-home-glass-at), so the two cross and Home is never bare.
+const HOME_FX_AFTER_MS: u64 = 300;
+/// M142 (the founder's screenshot, 3 Dec 2026: Home with no blur at all): a show is waiting. Home's content height changes
+/// many times while it opens, and each change used to start the wait again, so the blur could never arrive. One wait per open.
+static HOME_FX_PENDING: AtomicBool = AtomicBool::new(false);
 
 fn fr(f: NSRect) -> traypop::Frame { traypop::Frame { x: f.origin.x, y: f.origin.y, w: f.size.width, h: f.size.height } }
 fn ns(f: traypop::Frame) -> NSRect { NSRect::new(NSPoint::new(f.x, f.y), NSSize::new(f.w, f.h)) }
@@ -256,6 +260,7 @@ fn home_glass_sync() {
     let body = HOME_RECTS.lock().unwrap_or_else(|e| e.into_inner()).last().copied();
     let hide = || {
         HOME_FX_GEN.fetch_add(1, Ordering::SeqCst);
+        HOME_FX_PENDING.store(false, Ordering::SeqCst);
         HOME_FX.with(|f| if let Some(v) = f.borrow().as_ref() { v.setHidden(true); v.setAlphaValue(0.0); });
     };
     let Some(body) = body.filter(|_| glass && shown) else { hide(); return };
@@ -279,16 +284,17 @@ fn home_glass_sync() {
             v.isHidden()
         }))
     }).flatten() else { return };
-    if !fresh { return; }
+    if !fresh || HOME_FX_PENDING.swap(true, Ordering::SeqCst) { return; }
     // Just opened: it waits for the shape to grow, then shows under it (the shell runs no fade of its own; the page's tint
     // is already there, so only the blur arrives). At once with Reduce motion.
     let gen = HOME_FX_GEN.fetch_add(1, Ordering::SeqCst) + 1;
-    if reduce_motion() { HOME_FX.with(|f| if let Some(v) = f.borrow().as_ref() { v.setAlphaValue(1.0); v.setHidden(false); }); return; }
+    if reduce_motion() { HOME_FX_PENDING.store(false, Ordering::SeqCst); HOME_FX.with(|f| if let Some(v) = f.borrow().as_ref() { v.setAlphaValue(1.0); v.setHidden(false); }); return; }
     if let Some(app) = APP.get().cloned() {
         std::thread::spawn(move || {
             std::thread::sleep(Duration::from_millis(HOME_FX_AFTER_MS));
             let _ = app.run_on_main_thread(move || {
                 if HOME_FX_GEN.load(Ordering::SeqCst) != gen { return; }
+                HOME_FX_PENDING.store(false, Ordering::SeqCst);
                 HOME_FX.with(|f| if let Some(v) = f.borrow().as_ref() { v.setAlphaValue(1.0); v.setHidden(false); });
             });
         });

@@ -297,7 +297,8 @@
   --seq-notch-bar-at: 0ms;        /* its top bar as the height starts (barAtMs) */
   --seq-notch-lead-at: 60ms;      /* and its lead at 30 percent (leadAtMs) */
   --seq-notch-fold-at: 40ms;      /* a close from open folds this long after the content starts to leave (FOLD_AT_MS) */
-  --seq-island-panel-at: 140ms;   /* the island's hover panel shows once WORK is 92 percent there (islandPanelAtMs) */
+  --seq-island-panel-at: 140ms;
+  --seq-home-glass-at: 300ms;    /* M142: macOS's blur arrives under Home's body (shell_traypop.rs HOME_FX_AFTER_MS) */   /* the island's hover panel shows once WORK is 92 percent there (islandPanelAtMs) */
   --seq-island-hide-at: 280ms;    /* the island stops drawing once Home's band (OPEN_W) is 99 percent out (islandHideAtMs) */
   /* What each motion is for (M55), each one of the four above. */
   --dur-press: var(--dur-1);           /* a button going in under the pointer */
