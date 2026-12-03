@@ -1,0 +1,15 @@
+<!doctype html>
+<html lang="en" class="island-page"><head><meta charset="utf-8" /><title>Squibby</title>
+<script>
+// A stand-in shell for this check page only (never built): the notch opened by pointing, for the snapshot tool.
+const q = new URLSearchParams(location.search);
+const shape = { mode: "peek", kind: "notch", w: Number(q.get("w") || 330), h: Number(q.get("h") || 128), core: 185, row: 32, wing: 0, hover: true };
+const values = { "you.name": q.get("name") || "Rishabh" };
+const listeners = new Map();
+window.__TAURI__ = { core: { invoke: async (c) => c === "island_state" ? shape : c === "settings_get" ? { values, usual: {}, project: "/Users/me/ledgerline", migrated: ["pageStorage.v1"], problems: [], changed: [] } : c === "get_project" ? "/Users/me/ledgerline" : c === "replay_events" ? [] : null },
+  event: { listen: async (e, cb) => { const s = listeners.get(e) || new Set(); s.add(cb); listeners.set(e, s); return () => s.delete(cb); } } };
+setTimeout(() => { for (const cb of listeners.get("island-glass") || []) cb({ payload: { on: q.get("glass") === "1" } }); for (const cb of listeners.get("runner-event") || []) { cb({ payload: { type: "auth.status", method: "api_key", source: "keychain" } }); cb({ payload: { type: "ui.folderShown", project: "/Users/me/ledgerline" } }); } }, 600);
+</script>
+<style>html, body { background: radial-gradient(circle at 30% 20%, #3a5b8c, transparent 50%), radial-gradient(circle at 80% 80%, #7a4b8c, transparent 50%), #1b2130 !important; }</style>
+</head>
+<body class="island-page" data-label="island"><div id="root"></div><script type="module" src="/src/island.tsx"></script></body></html>

@@ -144,7 +144,9 @@ describe("one primary action that fits the moment, in every state", () => {
   test("M96 (changed on purpose): no quiet Open Home beside the pill; the small chat's expand button opens all of Home", () => {
     // Feel round 3 (19 Nov 2026), changed on purpose: the founder's HeyClicky reference of 18 Nov 2026 asks for a headline, one hint line and a row with the pill and a small round Open Home. Open Home is back as a small round icon button, never as words, and only when the pill is not
     // already Open Home.
-    expect(read("./islandPanel.tsx")).toContain('{action.id !== "home" && <button className="nb-open"');
+    // M142 (the founder, 3 Dec 2026: "as good as HeyClicky's notch"), changed on purpose: no Open Home beside the pill again,
+    // as the approved M96 mock had it; a click on the notch itself opens Home.
+    expect(read("./islandPanel.tsx")).not.toContain('className="nb-open"');
     expect(read("./notchChat.tsx")).toContain("onClick={onExpand}");
   });
   test("each action has a look from the meaning colours, never a new colour", () => {

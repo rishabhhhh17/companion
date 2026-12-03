@@ -102,7 +102,7 @@ describe("the one pill, in every state", () => {
     expect(pillOnly).not.toContain("<Icon");
     for (const gone of ["<Tile", "ip-home", "ip-line", "ip-act-row", "type=\"checkbox\""]) expect(hover).not.toContain(gone);
     expect(hover).toContain('className="nb-hint"');
-    expect(panel).toContain('className="nb-open"');
+    expect(panel).not.toContain('className="nb-open"');   // M142: back to the approved mock, no Open Home beside the pill
     expect(hover).toContain("<FlowMini");
     expect(hover).toContain('className="nb-greet"');
     expect(hover).toContain('className="nb-pill"');

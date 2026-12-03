@@ -103,7 +103,7 @@
    the lavender pill on the left and a small round Open Home on the right. 12 points in from the sides. Same words, same
    colours. */
 .island-panel[data-layout] > .nb-row { display: grid; grid-template-columns: minmax(0, 1fr); grid-template-rows: auto auto 1fr; align-items: center; row-gap: 2px; column-gap: var(--space-2); height: 100%; }
-.island-panel[data-layout] button.nb-hi { grid-column: 1 / -1; justify-content: center; justify-self: center; max-width: calc(100% - 56px); }
+.island-panel[data-layout] button.nb-hi { grid-column: 1 / -1; justify-content: center; justify-self: center; max-width: 100%; }
 .island-panel[data-layout] .nb-greet { font: 600 15px / 20px var(--font); letter-spacing: -.012em; color: var(--notch-ink); text-align: center; }
 .island-panel[data-layout] .nb-greet:not([data-news]) { color: var(--notch-ink); }
 .island-panel[data-layout] .nb-hint { grid-column: 1 / -1; margin: 0; overflow: hidden; color: var(--notch-fg-2); font: 400 12px / 16px var(--font); text-align: center; white-space: nowrap; text-overflow: ellipsis; }
@@ -219,6 +219,7 @@
 /* ---------- M143: the hover panel's pill in WebKit glass (fx/panelGlass.tsx) ----------
    The glass is the pill's face, bending the panel's own backdrop; the words stay the notch's own ink, above it. Stop keeps
    its quiet fill (it is never glass). */
-.island-panel button.nb-pill[data-glass] { background: transparent; box-shadow: none; color: var(--notch-ink); overflow: hidden; }
-.island-panel button.nb-pill[data-glass] > .fx-panel-glass { z-index: 0; pointer-events: none; }
-.island-panel button.nb-pill > .nb-pill-words, .island-panel button.nb-pill > .nb-dot { position: relative; z-index: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+/* M142 (the founder: "as good as HeyClicky's notch"): the pill keeps the approved lavender and its glow (the M96 mock's
+   pill, its own rule above), and the glass lies over it, part see through, giving it the glass's rim and bend. */
+.island-panel button.nb-pill[data-glass] > .fx-panel-glass { z-index: 0; opacity: .16; pointer-events: none; }
+.island-panel button.nb-pill > .nb-pill-words, .island-panel button.nb-pill > .nb-dot { position: relative; z-index: 2; min-width: 0; overflow: hidden; text-overflow: ellipsis; }

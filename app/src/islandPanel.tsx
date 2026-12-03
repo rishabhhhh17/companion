@@ -238,7 +238,8 @@ export const IslandPanel = forwardRef<HTMLDivElement, Props>(function IslandPane
           {glassOn && <PanelGlass box={pillBox} r={14} />}
           {pill.dot && <span className="nb-dot" aria-hidden="true" />}<span className="nb-pill-words">{pill.words}</span>
         </button>}
-        {action.id !== "home" && <button className="nb-open" type="button" tabIndex={tab} aria-label={S.m93.openHome} title={S.m93.openHome} onClick={() => { if (ready()) void invoke("island_go").catch(() => {}); }}><Icon name="expand" size={13} /></button>}
+        {/* M142 (the founder: "as good as HeyClicky's notch"): no Open Home beside the one action, as the approved M96 mock had it;
+            a click on the notch itself opens Home. */}
       </div>
       {/* Round 2: a question or a result in the panel stays pressable here too, under the row. */}
       {hasLive && live}

@@ -36,7 +36,7 @@ describe("the hover panel's one action", () => {
     expect(screen.getByRole("group", { name: `${greetNow()}.` })).toBeTruthy();
     expect(document.querySelector(".ip-line")).toBeNull();
     // Feel round 3 (19 Nov 2026), changed on purpose: the founder's HeyClicky reference (18 Nov 2026) puts a small round Open Home beside the pill.
-    expect(panelButtons()).toEqual([hello(), S.m96.act.check, S.m93.openHome]);
+    expect(panelButtons()).toEqual([hello(), S.m96.act.check]);   // M142: no Open Home beside the pill (the notch opens Home)
     await press(S.m96.act.check);
     await press(hello());
     expect(goes()).toEqual([{ then: { do: "find" } }]);
@@ -64,7 +64,7 @@ describe("the hover panel's one action", () => {
     expect(document.querySelector(".nb-greet")?.textContent).toBe(greetNow("Rishabh"));
     expect(panelButtons()).not.toContain("Settings");
     // Feel round 3 (19 Nov 2026), changed on purpose: the founder's HeyClicky reference (18 Nov 2026) puts a small round Open Home beside the pill, as a round icon button after the pill, never in the head.
-    expect(panelButtons().at(-1)).toBe(S.m93.openHome);
+    expect(panelButtons()).not.toContain(S.m93.openHome);
     expect(document.querySelector(".nb-hi")?.textContent ?? "").not.toContain(S.m93.openHome);
     await press(hello(greetNow("Rishabh")));
     expect(goes()).toEqual([]);
@@ -172,7 +172,7 @@ describe("the hover panel's one action", () => {
     // M96 (changed on purpose): with nothing waiting and the last fix undoable, the pill offers Undo last change, which
     // only asks Home's own Undo question (arrival.rs "undo").
     // Feel round 3 (19 Nov 2026), changed on purpose: the founder's HeyClicky reference (18 Nov 2026) puts a small round Open Home beside the pill.
-    expect(panelButtons()).toEqual([hello(), S.m96.act.undo, S.m93.openHome]);
+    expect(panelButtons()).toEqual([hello(), S.m96.act.undo]);
     await press(S.m96.act.undo);
     expect(goes()).toEqual([{ then: { do: "undo" } }]);
     expect(app.sentTypes()).toEqual([]);

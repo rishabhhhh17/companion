@@ -40,7 +40,8 @@ describe("one glance in every state", () => {
     expect(panel.querySelector(".nb-pill")?.textContent).toBe(pill);
     expect(panel.querySelectorAll(".nb-pill svg, .nb-pill .ui-mtile").length).toBe(0);
     // Feel round 3 (19 Nov 2026), changed on purpose: the founder's HeyClicky reference (18 Nov 2026) puts a small round Open Home beside the pill (none when the pill is Open Home already).
-    expect(panel.querySelectorAll("button").length).toBe(pill === S.m96.act.home ? 2 : 3);
+    // M142 (changed on purpose, the founder: "as good as HeyClicky's notch"): the greeting and the one pill, no Open Home icon.
+    expect(panel.querySelectorAll("button").length).toBe(2);
     // Changed on purpose (founder round 1, 17 Nov 2026: "I don't want the Flowflow symbol to be on there"): the face shows
     // in the row only while Flowflow lives in the notch (the m96 round 1 tests hold that); on the screen edge, the hello alone.
     expect(panel.querySelectorAll(".ip-face").length).toBe(0);

@@ -45,9 +45,14 @@ describe("M142: with nothing new, the line under the greeting is about the proje
 });
 
 describe("M142: the one button sits in the middle", () => {
-  test("the pill spans the panel and is centred; Open Home is a small corner icon, never beside the pill", () => {
+  test("the pill spans the panel and is centred, alone: no Open Home icon beside it (HeyClicky's one action)", () => {
     expect(css).toMatch(/\.island-panel\[data-layout\] button\.nb-pill \{ grid-column: 1 \/ -1; grid-row: 3; justify-self: center;/);
-    expect(css).toMatch(/\.island-panel\[data-layout\] button\.nb-open \{ position: absolute; top: 6px; right: 8px;/);
+    expect(readFileSync(new URL("./islandPanel.tsx", import.meta.url), "utf8")).not.toContain('className="nb-open"');
+  });
+  test("the glass pill keeps the approved lavender and glow (the pill's own rule), the glass part see through over it", () => {
+    expect(css).toContain(".island-panel button.nb-pill[data-glass] > .fx-panel-glass { z-index: 0; opacity: .16; pointer-events: none; }");
+    expect(css).not.toMatch(/nb-pill\[data-glass\] \{[^}]*background: transparent/);
+    expect(css).toMatch(/button\.nb-pill > \.nb-pill-words, \.island-panel button\.nb-pill > \.nb-dot \{ position: relative; z-index: 2;/);
   });
 });
 
