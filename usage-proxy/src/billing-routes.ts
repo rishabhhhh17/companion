@@ -15,12 +15,12 @@
 import { planNow } from "./account-routes.ts";
 import { LAUNCH_SEATS, PRO_INCLUDES_REPORT } from "./plans.ts";
 import { changePlan, createCheckout, createPortal, dodoMode, dodoSetup, type DodoApi } from "./dodo-api.ts";
-import { isCheckoutItem, USER_ID_KEY, type DodoCatalog, type DodoEntitlement, type DodoWebhookDeps, type SubDetail } from "./dodo.ts";
+import { isCheckoutItem, USER_ID_KEY, type CheckoutItem, type DodoCatalog, type DodoEntitlement, type DodoWebhookDeps, type SubDetail } from "./dodo.ts";
 import { error, jsonNoStore, readCapped } from "./http.ts";
 import { PRODUCT } from "./names.ts";
 import type { SafeEvent } from "./proxy.ts";
 import { createRateLimiter } from "./ratelimit.ts";
-import { countsNow, liveSub, type Billing, type DodoMode, type Store } from "./store.ts";
+import { countsNow, liveSub, type Billing, type DodoMode, type Store, type User } from "./store.ts";
 import { hashToken, tokenFromHeaders } from "./tokens.ts";
 import { deletedKey } from "./deleted.ts";
 import { secretProblem } from "./userid.ts";
@@ -28,7 +28,8 @@ import { OWNER_SIG_KEY, signOwner } from "./owner-sig.ts";
 
 export const CHECKOUT_PATH = "/v1/checkout";
 export const PORTAL_PATH = "/v1/portal";
-/** M139: is the launch price still on? Public, no sign in, read by the app and the website. Says nothing about how many. */
+/** M139: is the launch price still on? Public, no sign in, read by the app and the website. Says nothing about how many. M140: and
+ *  whether paying is on, so the website shows its buy buttons only then. */
 export const PRICES_PATH = "/v1/prices";
 export const PAID_PATH = "/paid";
 export const PAID_DONE_PATH = "/paid/done";
@@ -87,12 +88,13 @@ export function paidPage(url: URL): Response | null {
   if (url.pathname !== PAID_DONE_PATH && url.pathname !== PAID_CANCELLED_PATH) return null;
   if (url.search) return redirectTo(url.pathname);
   return url.pathname === PAID_DONE_PATH
-    ? page("Thanks", `Go back to ${PRODUCT}: what you bought shows there in a moment. You can close this tab.`)
-    : page("Nothing was charged", `You can close this tab and go back to ${PRODUCT}.`);
+    ? page("Thanks", `Open ${PRODUCT} and sign in with the same Google account. What you bought shows there in a moment. You can close this tab.`)
+    : page("Nothing was charged", `You can close this tab.`);
 }
 
 /** The payment routes. Answers null for any other request. */
-export function createBillingRoutes(d: BillingDeps): (req: Request, url: URL) => Promise<Response | null> {
+export type BillingRoutes = ((req: Request, url: URL) => Promise<Response | null>) & { purchase: (u: User, item: CheckoutItem, origin: string) => Promise<Response> };
+export function createBillingRoutes(d: BillingDeps): BillingRoutes {
   const pressLimit = d.pressLimit ?? createRateLimiter({ limit: BILLING_PRESSES_PER_MINUTE, windowMs: 60_000 });
   const refuse = (reason: string, res: Response, userId?: string) => { d.log({ kind: "refused", reason, status: res.status, ...(userId ? { userId } : {}) }); return res; };
   const signInAgain = (reason: string) => refuse(reason, error(401, "authentication_error", `Sign in to ${PRODUCT} again.`));
@@ -104,7 +106,11 @@ export function createBillingRoutes(d: BillingDeps): (req: Request, url: URL) =>
     if (!token) return { ok: false, res: signInAgain("no_token") };
     const now = d.now(), acct = await d.store.account(await hashToken(token), now);
     if (!acct) return { ok: false, res: signInAgain("unknown_token") };
-    const u = acct.user;
+    return ready(acct.user, now);
+  }
+
+  /** The account's checks after its sign in: paused or stopped, the press limit, and Dodo's setup. M140: shared with /buy. */
+  async function ready(u: User, now: number): Promise<{ ok: true; userId: string; plan: string; mode: DodoMode; api: DodoApi } | { ok: false; res: Response }> {
     if (u.status === "suspended") return { ok: false, res: refuse("suspended", error(403, "permission_error", `Your ${PRODUCT} account is paused. If you think this is a mistake, you can appeal: see the acceptable use page.`), u.id) };
     if (u.status === "revoked" || u.status === "canceled") return { ok: false, res: signInAgain("inactive") };
     if (!pressLimit(u.id, now)) return { ok: false, res: refuse("billing_rate_limit", error(429, "rate_limit_error", "That was pressed many times. Wait a minute, then try again.", { "retry-after": "60" }), u.id) };
@@ -116,13 +122,14 @@ export function createBillingRoutes(d: BillingDeps): (req: Request, url: URL) =>
 
   const launchOn = (mode: DodoMode) => launchPriceOn(d.catalog(), d.launchSeatsTaken, mode);
   /** The public answer, kept a minute in this server instance so a busy website asks the store at most once a minute. */
-  let pricesKept: { at: number; body: { launchPrice: boolean; launchSeats: number } } | null = null;
+  let pricesKept: { at: number; body: { launchPrice: boolean; launchSeats: number; payments: boolean } } | null = null;
   async function prices(): Promise<Response> {
     const now = d.now();
     if (!pricesKept || now - pricesKept.at > 60_000) {
       let on = false;
       try { on = await launchOn(dodoMode(d.dodoBase() ?? "") ?? "test"); } catch { on = pricesKept?.body.launchPrice ?? false; }
-      pricesKept = { at: now, body: { launchPrice: on, launchSeats: LAUNCH_SEATS } };
+      // M140: payments says whether the website shows its buy buttons (the switch and Dodo's webhook, as the checkout needs).
+      pricesKept = { at: now, body: { launchPrice: on, launchSeats: LAUNCH_SEATS, payments: d.paymentsOn?.() === true && d.provider?.() === "dodo" } };
     }
     return new Response(JSON.stringify(pricesKept.body), { status: 200, headers: { "content-type": "application/json", "cache-control": "public, max-age=60",
       "access-control-allow-origin": "*", "x-content-type-options": "nosniff" } });
@@ -137,6 +144,12 @@ export function createBillingRoutes(d: BillingDeps): (req: Request, url: URL) =>
     let item: unknown;
     try { item = raw === null ? undefined : (JSON.parse(raw) as { item?: unknown })?.item; } catch { item = undefined; }
     if (!isCheckoutItem(item)) return bad();   // only the item is read from the body: never a product id, an owner or an email
+    return startPurchase(w, item, url.origin);
+  }
+
+  /** M140: one purchase for a checked account, whether the app asked (/v1/checkout) or the website (/buy/google). Answers what
+   *  /v1/checkout answers: {url}, {changed: true}, or the refusal. */
+  async function startPurchase(w: { userId: string; plan: string; mode: DodoMode; api: DodoApi }, item: CheckoutItem, origin: string): Promise<Response> {
     // M139: once the launch seats are taken, Pro is sold at its regular price.
     const regular = d.catalog()?.regular?.[item];
     const productId = regular && !(await launchOn(w.mode)) ? regular : d.catalog()?.items[item];
@@ -167,8 +180,8 @@ export function createBillingRoutes(d: BillingDeps): (req: Request, url: URL) =>
       // The owner id is signed: Dodo copies this metadata onto the payment and subscription events, and the webhook trusts it
       // only with a good signature, because a static /buy/ link lets anyone set companion_user_id (audit run 2, finding 1).
       metadata: { [USER_ID_KEY]: w.userId, [OWNER_SIG_KEY]: await signOwner(w.userId, ownerSecret) },
-      return_url: `${url.origin}${PAID_PATH}`,
-      cancel_url: `${url.origin}${PAID_CANCELLED_PATH}`,
+      return_url: `${origin}${PAID_PATH}`,
+      cancel_url: `${origin}${PAID_CANCELLED_PATH}`,
       feature_flags: { allow_customer_editing_email: false },
     });
     if (!address) return refuse("checkout_failed", error(502, "api_error", CHECKOUT_FAILED_WORDS), w.userId);
@@ -188,13 +201,20 @@ export function createBillingRoutes(d: BillingDeps): (req: Request, url: URL) =>
     return jsonNoStore({ url: address });
   }
 
-  return async (req, url) => {
+  const routes = async (req: Request, url: URL): Promise<Response | null> => {
     if (req.method === "GET" && url.pathname === PRICES_PATH) return prices();
     if (req.method === "GET") return paidPage(url);
     if (req.method === "POST" && url.pathname === CHECKOUT_PATH) return checkout(req, url);
     if (req.method === "POST" && url.pathname === PORTAL_PATH) return portal(req);
     return null;
   };
+  /** M140: the website's purchase, for an account the buy route signed in itself. The same switches, limits and rules as the app. */
+  const purchase = async (u: User, item: CheckoutItem, origin: string): Promise<Response> => {
+    if (d.paymentsOn?.() !== true || d.provider?.() !== "dodo") return refuse("payments_off", error(503, "api_error", PAYMENTS_OFF_WORDS));
+    const w = await ready(u, d.now());
+    return w.ok ? startPurchase(w, item, origin) : w.res;
+  };
+  return Object.assign(routes, { purchase });
 }
 
 /** M139: the launch price is on while the table has regular price products and fewer than LAUNCH_SEATS seats are taken. */

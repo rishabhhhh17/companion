@@ -2,6 +2,13 @@
 
 What changed, in plain words. Newest first. Written so it can be posted while building in public.
 
+## Buy on the website: 3 Dec 2026
+
+- **You can buy Squibby on getsquibby.com.** Press a price on the pricing page, sign in with Google, and pay on our payment partner's page. Open Squibby, sign in with the same Google account, and your plan is there.
+- **The website never keeps your sign in.** Squibby's server checks who you are with Google, opens the payment page, and forgets the sign in straight away.
+- **The pricing page follows the real price.** When the 500 launch places are gone, it shows the regular price by itself.
+- The buy buttons show only once paying is switched on. Nothing real is charged yet.
+
 ## A launch price for Pro: 3 Dec 2026
 
 - **Pro is $19 a month, or $180 a year, for the first 500 people on Pro.** They keep that price for as long as they stay. After that, Pro is $25 a month or $240 a year. Squibby counts the people itself and switches the price on its own, so the launch price really ends.

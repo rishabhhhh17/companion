@@ -19,6 +19,8 @@
   new Pro subscriptions are $25 a month or $240 a year. The server counts the seats (a paid subscription on a launch
   price product takes one, once; a cancelled one keeps it) and switches the checkout by itself (M139). Max and the report
   have no launch price.
+- **Where people buy (3 Dec 2026, M140):** on the website. A buy link signs the person in with Google on the account
+  server and opens the same checkout the app opens, for the same account (M140). The app keeps its own buy buttons.
 - Students and invite and earn (F31) stay, on Pro monthly. The 20% yearly rule of F31 is replaced by the yearly prices
   above (about 21% and 23% off twelve months).
 

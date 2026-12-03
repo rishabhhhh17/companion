@@ -726,7 +726,7 @@ describe("GET /paid, through the Worker", () => {
     expect(done.headers.get("content-type")).toMatch(/text\/html/);
     expect(done.headers.get("cache-control")).toBe("no-store");
     expect(done.headers.get("referrer-policy")).toBe("no-referrer");
-    expect(await done.text()).toMatch(/Go back to Squibby/);
+    expect(await done.text()).toMatch(/Open Squibby and sign in with the same Google account/);
     expect((e.STORE as FakeNamespace).objects.size).toBe(0);   // the store was never touched
     for (const s of [EMAIL, "pay_1", "LK-123", "sub_1"]) expect(logs.join("\n")).not.toContain(s);
   });
@@ -863,9 +863,9 @@ for (const kind of TEST_STORES) describe(`${kind.name}: M139 launch seats`, () =
   test("GET /v1/prices says whether the launch price is on, with no sign in and no count", async () => {
     const on = await rig(kind.make(), 3).send(PRICES_PATH);
     expect(on.status).toBe(200);
-    expect(await on.json()).toEqual({ launchPrice: true, launchSeats: LAUNCH_SEATS });
+    expect(await on.json()).toEqual({ launchPrice: true, launchSeats: LAUNCH_SEATS, payments: true });
     expect(on.headers.get("access-control-allow-origin")).toBe("*");
-    expect(await (await rig(kind.make(), LAUNCH_SEATS).send(PRICES_PATH)).json()).toEqual({ launchPrice: false, launchSeats: LAUNCH_SEATS });
+    expect(await (await rig(kind.make(), LAUNCH_SEATS).send(PRICES_PATH)).json()).toEqual({ launchPrice: false, launchSeats: LAUNCH_SEATS, payments: true });
   });
 });
 
@@ -880,9 +880,10 @@ test("M139: launchPriceOn, the one check /v1/me, /v1/prices and checkout share",
 });
 
 test("M139: the whole server answers GET /v1/prices with no sign in, payments on or off", async () => {
-  for (const PAYMENTS_ON of ["on", undefined]) {
-    const r = await workerHandle(new Request("https://api.example/v1/prices"), { STORE: new FakeNamespace(), PAYMENT_PROVIDER: "none", DODO_PRODUCTS: LAUNCH_TABLE, ...(PAYMENTS_ON ? { PAYMENTS_ON } : {}) } as Env, { waitUntil: () => {} }, () => NOW);
+  // M140: payments is true only with the switch on and Dodo's webhook served, exactly when a checkout can be made.
+  for (const [PAYMENTS_ON, PAYMENT_PROVIDER, payments] of [["on", "none", false], [undefined, "none", false], [undefined, "dodo", false], ["on", "dodo", true]] as const) {
+    const r = await workerHandle(new Request("https://api.example/v1/prices"), { STORE: new FakeNamespace(), PAYMENT_PROVIDER, DODO_PRODUCTS: LAUNCH_TABLE, ...(PAYMENTS_ON ? { PAYMENTS_ON } : {}) } as Env, { waitUntil: () => {} }, () => NOW);
     expect(r.status).toBe(200);
-    expect(await r.json()).toEqual({ launchPrice: true, launchSeats: LAUNCH_SEATS });
+    expect(await r.json()).toEqual({ launchPrice: true, launchSeats: LAUNCH_SEATS, payments });
   }
 });

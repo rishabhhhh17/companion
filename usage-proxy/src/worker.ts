@@ -44,7 +44,8 @@ import { DAILY_LINKS, makeLinkRoutes, type LinkStore } from "./receipt-links.ts"
 import { createProxy, parseTestPayers, storeFailed, type SafeEvent } from "./proxy.ts";
 import { createGoogleVerifier } from "./google.ts";
 import { createDodoWebhook, parseDodoCatalog, constantTimeEqual, type SafeDodoEvent } from "./dodo.ts";
-import { createBillingRoutes, isBillingPath, launchPriceOn, storeHooks, BILLING_PRESSES_PER_MINUTE } from "./billing-routes.ts";
+import { createBillingRoutes, isBillingPath, launchPriceOn, storeHooks, BILLING_PRESSES_PER_MINUTE, type BillingRoutes } from "./billing-routes.ts";
+import { BUY_PATH, BUY_RETURN_PATH, buyPage, createBuyRoutes } from "./buy-routes.ts";
 import { dodoMode, dodoSetup, paymentProducts } from "./dodo-api.ts";
 import { paymentProviderFromSetting, webhookRouteFor } from "./payments.ts";
 import { runOperator } from "./operator.ts";
@@ -73,6 +74,9 @@ export type Env = {
   ANTHROPIC_API_KEY?: string;
   METADATA_USER_ID_SECRET?: string;
   GOOGLE_CLIENT_ID?: string;
+  /** M140: the website's own Google client (a Web application client), for buying on the website (buy-routes.ts). */
+  GOOGLE_WEB_CLIENT_ID?: string;
+  GOOGLE_WEB_CLIENT_SECRET?: string;
   PAYMENT_PROVIDER?: string;
   DODO_WEBHOOK_SECRET?: string;
   DODO_WEBHOOK_SECRET_LIVE?: string;
@@ -118,7 +122,7 @@ export function switchOn(value: unknown): boolean {
 const json = (status: number, body: unknown) => new Response(JSON.stringify(body), { status, headers: { "content-type": "application/json", "cache-control": "no-store" } });
 const logLine = (e: SafeEvent | SafeDodoEvent | { kind: "operator"; code: number } | { kind: "refused"; reason: string }) => console.log(JSON.stringify(e));
 
-type Parts = { proxy: (req: Request) => Promise<Response>; dodo: (req: Request) => Promise<Response>; billing: (req: Request, url: URL) => Promise<Response | null>; update: (req: Request, url: URL) => Promise<Response | null>; store: DurableStore };
+type Parts = { proxy: (req: Request) => Promise<Response>; dodo: (req: Request) => Promise<Response>; billing: BillingRoutes; buy: (req: Request, url: URL) => Promise<Response | null>; update: (req: Request, url: URL) => Promise<Response | null>; store: DurableStore };
 // Google's keys are fetched once per server instance and kept as long as Google says, so the checker is kept per client id
 // (and per key address: Google's own, or a local run's stand in).
 // Everything else is made fresh for each request (it is cheap), so one request's waitUntil is never used for another's work.
@@ -189,7 +193,17 @@ function partsFor(env: Env, ctx: Ctx, now: () => number, url: URL): Parts {
     launchSeatsTaken: (mode) => store.launchSeatsTaken(mode),
   });
   const update = createUpdateRoute({ store, log: logLine });
-  return { proxy, dodo, billing, update, store };
+  // M140: buying on the website, through the app's own purchase code, for the account Google's sign in names.
+  const buy = createBuyRoutes({
+    store, now, log: logLine, userIdSecret: env.METADATA_USER_ID_SECRET,
+    webClientId: env.GOOGLE_WEB_CLIENT_ID, webClientSecret: env.GOOGLE_WEB_CLIENT_SECRET,
+    ...(env.GOOGLE_WEB_CLIENT_ID ? { googleCheck: googleFor(env.GOOGLE_WEB_CLIENT_ID, now, localGoogleKeys(url, env)) } : {}),
+    purchase: billing.purchase,
+    paymentsOn: () => switchOn(env.PAYMENTS_ON) && paymentProviderFromSetting(env.PAYMENT_PROVIDER) === "dodo",
+    limit: (address) => signinTries(address, now()),
+    waitUntil: (p) => ctx.waitUntil(p),
+  });
+  return { proxy, dodo, billing, buy, update, store };
 }
 
 async function operatorRoute(req: Request, env: Env, store: DurableStore, now: () => number): Promise<Response> {
@@ -229,6 +243,7 @@ export async function handle(req: Request, env: Env, ctx: Ctx, now: () => number
     if (path.startsWith("/webhooks/")) return json(503, { outcome: "apply_failed", message: "Something went wrong on our side. Nothing was changed, and the sender can deliver this again." });
     if (path.startsWith(UPDATE_PATH_PREFIX)) return json(503, { error: "Updates could not be checked just now. Try again later." });
     if (isAccountPath(path) || isBillingPath(path)) return accountStoreFailed();
+    if (path === BUY_PATH || path === BUY_RETURN_PATH) return buyPage("Nothing was charged", `Your ${PRODUCT} account could not be reached just now. Nothing was charged. Try again in a moment.`, 503);
     return storeFailed();
   }
 }
@@ -254,6 +269,9 @@ async function route(req: Request, env: Env, ctx: Ctx, now: () => number): Promi
     userOf: async (t) => { const a = await parts.store.account(await hashToken(t), now()); return a ? { id: a.user.id, active: a.user.status !== "suspended" && a.user.status !== "revoked" && a.user.status !== "canceled" } : null; },
   })(req, url);
   if (teams) return teams;
+  // M140: the website's buy links, ahead of the proxy and its switch.
+  const bought = await parts.buy(req, url);
+  if (bought) return bought;
   // M116: checkout, portal and the /paid return page, ahead of the proxy and its switch.
   const billing = await parts.billing(req, url);
   if (billing) return billing;

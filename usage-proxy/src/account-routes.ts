@@ -93,11 +93,38 @@ export function planNow(u: User, now: number, liveNow = false): { plan: string; 
 }
 
 /** The account routes. Answers null for any other request, which then goes on to the proxy. */
+/** M140: the steps of a Google sign in, shared by the app's route (/v1/signin/google) and the website's buy route (/buy/google):
+ *  Google's ID token checked by `check` (each caller's own client id), the server's nonce, the account made or found, and a
+ *  sign in token issued. `prefix` names the log reason (signin_ or buy_). The refusal is the account routes' own answer. */
+export async function signInWithGoogle(d: Pick<AccountDeps, "store" | "now" | "log" | "waitUntil">, check: (idToken: unknown) => Promise<GoogleCheck>, idToken: unknown, secret: string, prefix: string):
+  Promise<{ ok: true; token: string; now: number; who: Extract<GoogleCheck, { ok: true }>["identity"] } | { ok: false; res: Response; reason: string }> {
+  const no = (reason: string, res: Response, userId?: string) => { d.log({ kind: "refused", reason, status: res.status, ...(userId ? { userId } : {}) }); return { ok: false as const, res, reason }; };
+  const googleFailed = (reason: string) => no(reason, error(401, "authentication_error", "Google sign in did not work. Try signing in again."));
+  const keepRunning = <T>(work: Promise<T>): Promise<T> => { d.waitUntil?.(work.catch(() => {})); return work; };
+  const checked = await check(idToken);
+  if (!checked.ok) {
+    if (checked.reason === "keys_unavailable" || checked.reason === "not_configured") return no(`${prefix}_${checked.reason}`, error(503, "api_error", "Google sign in cannot be checked right now. Try again in a moment."));
+    return googleFailed(`${prefix}_${checked.reason}`);
+  }
+  const who = checked.identity, now = d.now();
+  const n = await checkNonce(who.nonce, secret, now);
+  if (!n.ok) return googleFailed(`${prefix}_${n.reason}`);
+  // Audit run 2, finding 5 (re-attack round 2): the token gets only a plan the operator gave (grantedPlanOf), never the name of
+  // a paid plan. A paid plan is read from the owner's plan record, which keeps its Dodo mode, so a token can never carry a
+  // test card's Pro without that mode (a delete raced with this sign in left exactly such a token before).
+  const plan = (await d.store.grantedPlanOf?.(who.ownerId)) ?? "free";
+  // M116 step 5: the deleted line's key, so a person who deleted their account comes back with this month's spend.
+  const lineKey = await deletedKey(who.ownerId, secret);
+  const issued = await keepRunning(issueSignInToken(d.store, who.ownerId, plan, { email: who.email, nonceId: n.id, nonceUntil: n.until, now, deletedKey: lineKey }));
+  if (!issued.ok) return "nonceUsed" in issued ? googleFailed(`${prefix}_nonce_used`) : no("suspended", error(403, "permission_error", issued.message), who.ownerId);
+  d.log({ kind: "signin", userId: who.ownerId, ...(prefix === "signin" ? {} : { reason: prefix }) });
+  return { ok: true, token: issued.token, now, who };
+}
+
 export function createAccountRoutes(d: AccountDeps): (req: Request, url: URL) => Promise<Response | null> {
   const refuse = (reason: string, res: Response, userId?: string) => { d.log({ kind: "refused", reason, status: res.status, ...(userId ? { userId } : {}) }); return res; };
   const signInAgain = (reason: string) => refuse(reason, error(401, "authentication_error", `Sign in to ${PRODUCT} again.`));
   const notReady = (reason: string) => refuse(reason, error(503, "api_error", `Sign in is not ready on this ${PRODUCT} server yet. Try again later.`));
-  const googleFailed = (reason: string) => refuse(reason, error(401, "authentication_error", "Google sign in did not work. Try signing in again."));
   const secret = () => (secretProblem(d.userIdSecret) ? null : (d.userIdSecret as string));
   const live = () => d.paymentsLive?.() === true;
   // Audit run 2, finding 4, close round 3: on Cloudflare a Worker's work stops when its client goes away, except work handed
@@ -128,23 +155,9 @@ export function createAccountRoutes(d: AccountDeps): (req: Request, url: URL) =>
     let idToken: unknown;
     try { idToken = (JSON.parse(raw) as { idToken?: unknown })?.idToken; } catch { return bad(); }
     if (typeof idToken !== "string" || idToken.length === 0) return bad();
-    const checked = await d.googleSignIn(idToken);
-    if (!checked.ok) {
-      if (checked.reason === "keys_unavailable" || checked.reason === "not_configured") return refuse(`signin_${checked.reason}`, error(503, "api_error", "Google sign in cannot be checked right now. Try again in a moment."));
-      return googleFailed(`signin_${checked.reason}`);
-    }
-    const who = checked.identity, now = d.now();
-    const n = await checkNonce(who.nonce, s, now);
-    if (!n.ok) return googleFailed(`signin_${n.reason}`);
-    // Audit run 2, finding 5 (re-attack round 2): the token gets only a plan the operator gave (grantedPlanOf), never the name of
-    // a paid plan. A paid plan is read from the owner's plan record, which keeps its Dodo mode, so a token can never carry a
-    // test card's Pro without that mode (a delete raced with this sign in left exactly such a token before).
-    const plan = (await d.store.grantedPlanOf?.(who.ownerId)) ?? "free";
-    // M116 step 5: the deleted line's key, so a person who deleted their account comes back with this month's spend.
-    const lineKey = await deletedKey(who.ownerId, s);
-    const issued = await keepRunning(issueSignInToken(d.store, who.ownerId, plan, { email: who.email, nonceId: n.id, nonceUntil: n.until, now, deletedKey: lineKey }));
-    if (!issued.ok) return "nonceUsed" in issued ? googleFailed("signin_nonce_used") : refuse("suspended", error(403, "permission_error", issued.message), who.ownerId);
-    d.log({ kind: "signin", userId: who.ownerId });
+    const r = await signInWithGoogle(d, d.googleSignIn, idToken, s, "signin");
+    if (!r.ok) return r.res;
+    const who = r.who, issued = { token: r.token }, now = r.now;
     // The plan in the reply is the one /v1/me would show (planNow): a kept plan whose end has passed reads as Free here too.
     const fresh = await d.store.userByTokenHash(await hashToken(issued.token));
     const shown = fresh ? planNow(fresh, now, live()).plan : "free";
