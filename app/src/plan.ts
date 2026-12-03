@@ -172,8 +172,10 @@ export type Row = "off" | "signedOut" | "offline" | "freeNew" | "free" | "freeLa
 
 /** Which row the Plan card is in. */
 export function planRow(s: PlanStatus, given: Usage | null, now: Date = new Date()): Row {
-  if (!s.paymentsOn) return s.signedIn ? "off" : "off";
+  // M141: signed out comes first. The payments switch is read from the account, so a signed out Mac never knows it, and
+  // "Early access" hid that the person only had to sign in (the founder, 3 Dec 2026).
   if (!s.signedIn) return "signedOut";
+  if (!s.paymentsOn) return "off";
   if (s.offline) return "offline";
   if (s.state === "on_hold") return "onHold";
   if (s.plan !== "free") return s.state === "past_due" ? "pastDue" : s.state === "cancelling" ? "cancelling" : "paid";

@@ -135,3 +135,8 @@ html.tray-page, body.tray-page { margin: 0; background: transparent; }
 .tr-item .ui-keys { flex: none; }
 /* A sheet or a dialog over Home lies over the top too (its scrim and its edge reach the panel's top), so the top steps back. */
 [data-material="glass"] .home:has(.ui-sheet-layer) > .gl-top { z-index: auto; }
+
+/* M141 (the founder's test, 3 Dec 2026: the plans sheet drew straight over Settings, words over words): in glass the step
+   tokens are see through (--surface-2 is 10% white), so anything that floats over the page takes the near solid overlay
+   made for it, never a step of glass. */
+[data-material="glass"] :is(.ui-sheet, .ui-menu-list, .ui-pop, .ui-toast) { background: var(--mat-overlay); }

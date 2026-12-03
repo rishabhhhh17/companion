@@ -28,7 +28,7 @@ const paid = (plan: "pro" | "max", o: Record<string, unknown> = {}) => on({ plan
 const use = (used: number, everUsed = used > 0): Usage => ({ used, limit: 3, resetsOn: "2026-11-01", everUsed });
 
 const ROWS: [Row, PlanStatus, Usage | null][] = [
-  ["off", OFF, null],
+  ["off", { ...OFF, signedIn: true }, null],
   ["signedOut", on({ signedIn: false }), null],
   ["offline", paid("pro", { offline: true }), null],
   ["freeNew", on(), use(0)],
@@ -40,6 +40,8 @@ const ROWS: [Row, PlanStatus, Usage | null][] = [
   ["pastDue", paid("pro", { state: "past_due", until: "2026-11-10T00:00:00.000Z" }), null],
   ["cancelling", paid("max", { state: "cancelling", until: "2026-11-30T00:00:00.000Z" }), null],
   ["onHold", on({ state: "on_hold" }), null],
+  // M141: signed out is signed out, even before payments open (the switch is read from the account).
+  ["signedOut", OFF, null],
 ];
 
 describe("payments off: the pages behave exactly as before", () => {
@@ -48,7 +50,7 @@ describe("payments off: the pages behave exactly as before", () => {
     expect(statusFrom({ signedIn: true, paymentsOn: false, plan: "pro" })).toEqual({ ...OFF, signedIn: true });
   });
   test("the Plan card is Early access, whatever the count says", () => {
-    for (const u of [null, use(0), use(3)]) expect(planCard(OFF, u)).toEqual({ row: "off", line: "Early access", mark: "none", facts: ["Nothing is charged. You'll be told before that changes."], buttons: [] });
+    for (const u of [null, use(0), use(3)]) expect(planCard({ ...OFF, signedIn: true }, u)).toEqual({ row: "off", line: "Early access", mark: "none", facts: ["Nothing is charged. You'll be told before that changes."], buttons: [] });
   });
   test("no gate, no tag, no line under Fix it, no plans and no report offer", () => {
     for (const u of [null, use(2), use(3)]) { expect(atLimit(OFF, u)).toBe(false); expect(lastFreeLine(OFF, u)).toBeNull(); }

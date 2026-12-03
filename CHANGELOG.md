@@ -2,6 +2,12 @@
 
 What changed, in plain words. Newest first. Written so it can be posted while building in public.
 
+## Plans fixes from the first real test: 3 Dec 2026
+
+- **Moving from Pro to Max no longer says "could not reach Dodo"** when Dodo took the change. Some bank payments take a while; Squibby now says so and that nothing is charged twice.
+- **The plans sheet is solid again** in the glass look. It drew straight over Settings before.
+- **Signing in is at the top of Settings, Account.** A signed out Mac now says "Sign in to see your plan" instead of "Early access".
+
 ## Buy on the website: 3 Dec 2026
 
 - **You can buy Squibby on getsquibby.com.** Press a price on the pricing page, sign in with Google, and pay on our payment partner's page. Open Squibby, sign in with the same Google account, and your plan is there.

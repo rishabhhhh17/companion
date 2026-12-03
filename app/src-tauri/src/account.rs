@@ -183,6 +183,9 @@ pub fn read_pay_answer(answer: Option<(u16, String)>) -> Result<Pay, &'static st
         404 => Err("noBilling"),
         409 => Err("alreadyHas"),
         503 => Err("notReady"),
+        // M141: Dodo took longer than the server waits for a plan change, which may still go through; 502 is Dodo saying no.
+        504 => Err("slow"),
+        502 => Err("failed"),
         _ => Err("unreachable"),
     }
 }
@@ -338,6 +341,10 @@ mod tests {
         assert_eq!(read_pay_answer(Some((409, "{}".into()))), Err("alreadyHas"));
         assert_eq!(read_pay_answer(Some((503, "{}".into()))), Err("notReady"));
         assert_eq!(read_pay_answer(None), Err("unreachable"));
+        // M141: Dodo slow on a plan change (the server's 504) says wait; Dodo saying no (502) is not "no internet".
+        assert_eq!(read_pay_answer(Some((504, "{}".into()))), Err("slow"));
+        assert_eq!(read_pay_answer(Some((502, "{}".into()))), Err("failed"));
+        assert_eq!(read_pay_answer(Some((200, r#"{"changed":true,"waiting":true}"#.into()))), Ok(Pay::Changed));
         assert_eq!(read_report_use(Some((200, r#"{"ok":true,"paidBy":"pro"}"#.into()))), ReportUse::ByPlan);
         assert_eq!(read_report_use(Some((200, r#"{"ok":true,"paidBy":"credit"}"#.into()))), ReportUse::ByCredit);
         assert_eq!(read_report_use(Some((402, "{}".into()))), ReportUse::MustBuy);

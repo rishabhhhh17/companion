@@ -757,7 +757,7 @@ export const S = {
   } as Record<string, Record<string, string>>,
   // The Groups on each page and the topics in More options (settingsPages.ts), by their anchors.
   setGroupTitles: {
-    "account.plan": "Plan and billing", "account.spending": "Spending",
+    "account.signin": "Your account", "account.plan": "Plan and billing", "account.spending": "Spending",
     "look.home": "Home", "look.details": "Details",
     "more.look.extras": "Light and gloss",
     "general.setup": "Finish setting up", "general.start": "Starting", "general.notch": "Notch and Home", "general.tools": "Tools",
@@ -3091,7 +3091,7 @@ export const S = {
     max: "Max",
     // M138: the plan lives on the Squibby account.
     signInFirst: "Sign in to see your plan.",
-    signInWhy: "Your plan lives on your Squibby account. Sign in with Google above, then buy or manage it here.",
+    signInWhy: `Your plan lives on your ${PRODUCT} account. Sign in with Google above, then buy or manage it here.`,
     offlineLine: (name: string) => `${name}, from the last time ${PRODUCT} could check.`,
     onPlan: (name: string) => `${name}.`,
     renewsOn: (date: string) => `Renews on ${date}.`,
@@ -3151,7 +3151,7 @@ export const S = {
     notReady: "Checkout is not ready yet. Nothing has been charged.",
     waitingTitle: "Waiting for your payment",
     movingTitle: "Moving you to Max",
-    movingLine: "Dodo charges the difference to your card on file. Max turns on here by itself in a few seconds.",
+    movingLine: "Dodo charges the difference to your card on file. Max turns on here by itself once the payment goes through: a card takes a few seconds, some bank payments take longer.",
     waitingLine: "Finish in your browser. Your plan turns on here by itself a few seconds after the payment goes through.",
     haveKey: "Already have a Pro key? Paste it below.",
     keyLabel: "Pro key",
@@ -3171,6 +3171,9 @@ export const S = {
       wrongProduct: "This key is for a different product.",
       inactive: "This Pro key is not active now. If you changed plans, paste the new key from your email. If a payment failed, fix it in billing.",
       unreachable: `${PRODUCT} could not reach Dodo. Check your internet connection, then try again.`,
+      // M141: Dodo took longer than the app waits; the change may still go through, so never "try again".
+      slow: "Dodo is taking a while with the payment. If it goes through, your new plan turns on here by itself. Nothing is charged twice.",
+      failed: "Dodo did not take that just now. Nothing was charged. Try again in a moment.",
       keychain: `${PRODUCT} could not use your Keychain. Try again.`,
       noKey: "There is no Pro key on this Mac.",
       trialUsed: "The free trial was already used on this Mac.",

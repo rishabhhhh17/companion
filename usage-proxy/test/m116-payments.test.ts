@@ -550,6 +550,39 @@ for (const kind of TEST_STORES) describe(`${kind.name}: POST /v1/checkout and PO
       expect(r.calls).toEqual([]);
     }
   });
+  // M141, found in the founder's test window (3 Dec 2026): Dodo took the change and started the payment, but its reply counted
+  // as a failure, so the app said Dodo could not be reached, and a second press was refused by Dodo as already pending.
+  test("M141: a move up Dodo takes is a change whatever its reply body; an earlier press already pending is waiting, not a failure", async () => {
+    for (const reply of [() => new Response(null, { status: 200 }), () => new Response("not json", { status: 200 }), () => new Response("{}", { status: 202 })]) {
+      const r = rig({ dodo: reply });
+      const t = await r.signedIn();
+      await r.store.applySubscription(OWNER_ID, "sub_pro", { plan: "pro", status: "active" }, NOW - 1000);
+      const res = await r.checkout(t, { item: "max_monthly" });
+      expect(res.status).toBe(200);
+      expect(await res.json()).toEqual({ changed: true });
+    }
+    for (const code of ["PENDING_PLAN_CHANGE_EXISTS", "PLAN_CHANGE_PAYMENT_IN_PROGRESS"]) {
+      const r = rig({ dodo: () => Response.json({ code, message: "A pending plan change already exists for this subscription." }, { status: 409 }) });
+      const t = await r.signedIn();
+      await r.store.applySubscription(OWNER_ID, "sub_pro", { plan: "pro", status: "active" }, NOW - 1000);
+      const res = await r.checkout(t, { item: "max_monthly" });
+      expect(res.status).toBe(200);
+      expect(await res.json()).toEqual({ changed: true, waiting: true });
+    }
+    // Any other 409 is still a refusal.
+    const r = rig({ dodo: () => Response.json({ code: "ON_HOLD_PLAN_CHANGE_RATE_LIMITED" }, { status: 409 }) });
+    const t = await r.signedIn();
+    await r.store.applySubscription(OWNER_ID, "sub_pro", { plan: "pro", status: "active" }, NOW - 1000);
+    expect((await r.checkout(t, { item: "max_monthly" })).status).toBe(502);
+  });
+  test("M141: a move up Dodo does not answer in time says to wait (504), never to press again", async () => {
+    const r = rig({ dodo: () => { throw new DOMException("The operation timed out.", "TimeoutError"); } });
+    const t = await r.signedIn();
+    await r.store.applySubscription(OWNER_ID, "sub_pro", { plan: "pro", status: "active" }, NOW - 1000);
+    const res = await r.checkout(t, { item: "max_monthly" });
+    expect(res.status).toBe(504);
+    expect(((await res.json()) as any).error.message).toContain("Nothing is charged twice");
+  });
   test("a move up Dodo refuses (no card, a failed charge) changes nothing and says so", async () => {
     const r = rig({ dodo: () => new Response("no", { status: 422 }) });
     const t = await r.signedIn();

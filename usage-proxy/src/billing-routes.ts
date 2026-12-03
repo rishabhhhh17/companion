@@ -47,6 +47,9 @@ export const PAYMENTS_OFF_WORDS = "Paying is not switched on yet. Nothing was ch
 export const PAYMENTS_NOT_SET_UP_WORDS = `Paying is not set up on this ${PRODUCT} server yet. Nothing was charged.`;
 export const ALREADY_PRO_WORDS = "You already have Pro. Use Manage billing to change it.";
 export const PRO_HAS_REPORT_WORDS = "Pro already includes the report. You can start it from your project.";
+/** M141: a plan change Dodo did not answer in time may still have been taken, so never "try again" (it would be refused anyway). */
+export const PLAN_CHANGE_SLOW_WORDS = "Dodo is taking a while with the payment. If it goes through, your new plan turns on here by itself. Nothing is charged twice.";
+export const PLAN_CHANGE_FAILED_WORDS = "Dodo did not take the plan change. Nothing was charged. Try again in a moment.";
 export const CHECKOUT_FAILED_WORDS = "The checkout could not be opened. Nothing was charged. Try again in a moment.";
 export const PORTAL_FAILED_WORDS = "Billing could not be opened just now. Try again in a moment.";
 export const NO_BILLING_WORDS = "There is no billing account yet. It is made the first time you pay.";
@@ -165,9 +168,12 @@ export function createBillingRoutes(d: BillingDeps): BillingRoutes {
       // change kept only once it is paid), never a second subscription. Anything else while a plan is live is refused.
       const pro = item.startsWith("max_") && !open.some(([, s]) => s.plan === "max") ? open.find(([, s]) => s.plan === "pro" && s.until === undefined) : undefined;
       if (!pro) return refuse("checkout_already_pro", error(409, "invalid_request_error", ALREADY_PRO_WORDS), w.userId);
-      if (!(await changePlan(w.api, pro[0], productId))) return refuse("change_plan_failed", error(502, "api_error", CHECKOUT_FAILED_WORDS), w.userId);
-      d.log({ kind: "plan_change", userId: w.userId, reason: item });
-      return jsonNoStore({ changed: true });
+      const change = await changePlan(w.api, pro[0], productId);
+      if (change === "slow") return refuse("change_plan_slow", error(504, "api_error", PLAN_CHANGE_SLOW_WORDS), w.userId);
+      if (change === "failed") return refuse("change_plan_failed", error(502, "api_error", PLAN_CHANGE_FAILED_WORDS), w.userId);
+      d.log({ kind: "plan_change", userId: w.userId, reason: change === "waiting" ? `${item}_waiting` : item });
+      // waiting: an earlier press already started this change; it is answered as taken, and Max still arrives by the webhook
+      return jsonNoStore({ changed: true, ...(change === "waiting" ? { waiting: true } : {}) });
     }
     if (item === "report" && PRO_INCLUDES_REPORT && w.plan !== "free") return refuse("checkout_pro_has_report", error(409, "invalid_request_error", PRO_HAS_REPORT_WORDS), w.userId);
     const customerId = billing.customerMode === w.mode ? billing.customerId : null;   // an id from the other Dodo mode is unknown here

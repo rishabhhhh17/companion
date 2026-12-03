@@ -28,6 +28,8 @@ export const PAGES: Readonly<Record<PageId, Page>> = {
   account: {
     icon: "person",
     groups: [
+      // M141 (the founder, 3 Dec 2026: "I can't see where I have to log in"): signing in leads Account, above the plan it shows.
+      { id: "account.signin", items: [f("google")] },
       { id: "account.plan", items: [f("plan")] },
       // M74: the warning before the limit, and the most one task may spend (it stops there; Carry on goes on), beside it.
       { id: "account.spending", items: ["spend.dailyLimit", "spend.warnAt", "spend.pauseAt", "budget.task"] },
@@ -65,7 +67,7 @@ export const PAGES: Readonly<Record<PageId, Page>> = {
       { id: "more.general.tools", items: ["flow.on", "drawIt.on", "groups.islandName", "groups.showUntried", "secondLook.searches"] },
       { id: "more.general.showme", parent: "guide.on", items: ["showme.allScreens", "showme.askWorked", "showme.waitForPage", "showme.everydayTutor", "showme.listen", "point.ringSeconds", "point.yourTurnSeconds", "point.colour", "point.fly", "point.style", "point.dropSize", "point.caption", "point.lettering", "point.guesses", "point.pace", "point.everyday", "point.everydayWhy", "point.fixWith", "drawIt.seconds", "teach.startWhereYouAre", "teach.yourTurn"] },
       { id: "more.general.files", parent: "files.on", items: ["drop.on", "drop.imageFormat", "drop.docFormat", "drop.audioFormat", "drop.videoFormat", "drop.resizeTo", "drop.quality", "drop.sampleRate", "drop.saveTo", "attach.docLimit"] },
-      { id: "more.general.watch", items: ["watch.schedule", "watch.dailyHour", "watch.quiet", "watch.quietFrom", "watch.quietTo", "where.after", f("google")] },
+      { id: "more.general.watch", items: ["watch.schedule", "watch.dailyHour", "watch.quiet", "watch.quietFrom", "watch.quietTo", "where.after"] },
     ],
   },
   // M71 (the founder, 5 Nov 2026: "black with accents of different color", "I don't want to do this again and again"): the

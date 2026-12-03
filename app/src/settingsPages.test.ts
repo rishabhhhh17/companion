@@ -71,10 +71,11 @@ describe("every setting has exactly one place (the spec, 3.4)", () => {
     const fixed = SIDEBAR.flatMap(fixedIn);
     expect(new Set(fixed).size).toBe(fixed.length);
     expect(fixed.sort()).toEqual((Object.keys(S.setFixed) as Fixed[]).sort());
-    // The plan leads Account, the danger zone is Privacy's last group, Google sits with Watch routines (shown only while they are on).
-    expect(PAGES.account.groups[0].items).toEqual([{ fixed: "plan" }]);
+    // M141: signing in leads Account, then the plan; the danger zone is Privacy's last group.
+    expect(PAGES.account.groups[0].items).toEqual([{ fixed: "google" }]);
+    expect(PAGES.account.groups[1].items).toEqual([{ fixed: "plan" }]);
     expect(PAGES.privacy.groups.at(-1)!.items).toEqual([{ fixed: "danger" }]);
-    expect(placeOf("google")).toMatchObject({ page: "more", topic: "more.general.watch" });
+    expect(placeOf("google")).toMatchObject({ page: "account", group: "account.signin" });
   });
 });
 
