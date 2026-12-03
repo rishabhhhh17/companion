@@ -142,12 +142,13 @@ describe("the runner program", () => {
   test("with the real engine and no key it says not connected, and starting a task is refused in plain words", async () => {
     const project = tmp("proj");
     const r = launch([], { COMPANION_ENGINE: "sdk", COMPANION_KEYCHAIN_SERVICE: "companion-test-nonexistent-" + Math.random().toString(36).slice(2), CLAUDE_CONFIG_DIR: tmp("cfg") });
-    await r.waitFor(() => r.events().some((e) => e.type === "auth.status"));
+    // The real engine starts slowly while the whole suite runs (3 Dec: past 8 seconds twice under load, under 1 second alone).
+    await r.waitFor(() => r.events().some((e) => e.type === "auth.status"), 25_000);
     expect(r.events().find((e) => e.type === "auth.status").method).toBe("none");
     r.send(start(project));
-    await r.waitFor(() => r.events().some((e) => e.type === "protocol.error" && /not switched on/i.test(e.reason)));
+    await r.waitFor(() => r.events().some((e) => e.type === "protocol.error" && /not switched on/i.test(e.reason)), 25_000);
     await r.close();
-  });
+  }, 60_000);
 
   describe("the key handed over by the app", () => {
     const FAKE = "sk-ant-api03-HANDEDOVERFAKEKEY0123456789abcdefghij";
