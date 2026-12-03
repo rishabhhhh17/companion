@@ -61,13 +61,20 @@ await islandPage.goto(`${base}/island.html`, { waitUntil: "domcontentloaded" });
 await islandPage.waitForSelector(".island", { state: "visible" });
 const launchToNotchMs = performance.now() - tLaunch;
 
-const hoverToSmallMs = await islandPage.evaluate(async () => {
+// M142: the shell's own rest before it opens, then the page from the real
+// peek (the shape's spring, the panel's delay and fade) until the panel is fully shown. It used to send a mode the page
+// ignores and stop at a panel that is always laid out, so it read 0 to 14 ms while a person waited about 650.
+// The shell opens once the pointer rests: HOVER_REST_MIN_MS after it arrives at the soonest (app/src-tauri/src/island.rs,
+// which checks this line keeps the same number). A pointer that keeps moving waits island.openDelay instead.
+const HOVER_REST_MIN_MS = 90;
+const openDelayMs = HOVER_REST_MIN_MS;
+const hoverToSmallMs = openDelayMs + await islandPage.evaluate(async () => {
   const t0 = performance.now();
-  (window as unknown as { __fire: (e: string, p: unknown) => void }).__fire("island-mode", { mode: "panel", kind: "notch", w: 320, h: 120, core: 185, row: 32, wing: 0, hover: true, home: false });
+  (window as unknown as { __fire: (e: string, p: unknown) => void }).__fire("island-mode", { mode: "peek", kind: "notch", w: 330, h: 96, core: 185, row: 32, wing: 0, hover: true, home: false });
   return await new Promise<number>((resolveDone) => {
     const check = () => {
       const p = document.querySelector(".island-panel") as HTMLElement | null;
-      if (p && p.getBoundingClientRect().height > 0) { resolveDone(performance.now() - t0); return; }
+      if (p && p.hasAttribute("data-shown") && Number(getComputedStyle(p).opacity) >= 0.99) { resolveDone(performance.now() - t0); return; }
       if (performance.now() - t0 > 5000) { resolveDone(Number.NaN); return; }
       requestAnimationFrame(check);
     };

@@ -732,6 +732,12 @@ pub fn peek_hover(shown: bool, act: PointDo) -> bool { shown && act == PointDo::
 /// even slowly, does not open it), and how long off it before the line closes (a slip off the edge does not close it),
 /// unless Settings says otherwise (island.openDelay, island.closeDelay).
 pub const HOVER_IN_MS: u64 = 300;
+/// M142 (the founder, 3 Dec 2026: "it's lagging"): the panel opens as soon as the pointer comes to rest on the island, not
+/// after the whole wait: at least HOVER_REST_MIN_MS after it arrived, once it has not moved for HOVER_STILL_MS. A pointer
+/// crossing along the menu bar never rests, so it still never opens it; one that keeps moving on the island opens it at
+/// the wait above (island.openDelay), as before.
+pub const HOVER_STILL_MS: u64 = 60;
+pub const HOVER_REST_MIN_MS: u64 = 90;
 pub const HOVER_OUT_MS: u64 = 300;
 /// M73 (fluid, item 3): once what pointing opened has folded back, coming back onto the island within this long opens it
 /// again at once, with no rest (the "second tooltip" rule): the person is clearly still using it.
@@ -746,13 +752,21 @@ impl HoverTimes { pub const USUAL: HoverTimes = HoverTimes { in_ms: HOVER_IN_MS,
 /// The pointer on our own island. macOS tells us only when it enters and leaves that one window (a tracking area on it);
 /// nothing is read anywhere else.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub struct Hover { inside: bool, since: u64, shown: bool, times: HoverTimes, dismissed: bool, hid: Option<u64> }
+pub struct Hover { inside: bool, since: u64, shown: bool, times: HoverTimes, dismissed: bool, hid: Option<u64>, moved: u64 }
 impl Default for Hover { fn default() -> Self { Hover::new() } }
 impl Hover {
-    pub const fn new() -> Self { Hover { inside: false, since: 0, shown: false, times: HoverTimes::USUAL, dismissed: false, hid: None } }
+    pub const fn new() -> Self { Hover { inside: false, since: 0, shown: false, times: HoverTimes::USUAL, dismissed: false, hid: None, moved: 0 } }
     /// The waits from Settings (main.rs gives them each time the pointer comes or goes).
     pub fn set_times(&mut self, times: HoverTimes) { self.times = times; }
-    pub fn enter(&mut self, t: u64) { if !self.inside { self.inside = true; self.since = t; } }
+    pub fn enter(&mut self, t: u64) { if !self.inside { self.inside = true; self.since = t; self.moved = t; } }
+    /// M142: the pointer moved while on the island (main.rs island_pointer_moved). Resting is what opens it quickly.
+    pub fn moved(&mut self, t: u64) { if self.inside { self.moved = self.moved.max(t); } }
+    /// M142: when the pointer, on the island and not yet shown, counts as resting: HOVER_STILL_MS after its last move, and
+    /// never before HOVER_REST_MIN_MS after it arrived. Only while that is sooner than the whole wait.
+    fn rest_at(&self) -> Option<u64> {
+        if !self.inside || self.shown || self.times.in_ms <= HOVER_REST_MIN_MS { return None; }
+        Some(self.moved.saturating_add(HOVER_STILL_MS).max(self.since.saturating_add(HOVER_REST_MIN_MS)))
+    }
     pub fn exit(&mut self, t: u64) { self.dismissed = false; if self.inside { self.inside = false; self.since = t; } }
     /// M66: what pointing opened was put away (Esc, a click elsewhere, Close) while the pointer is still on the island: it
     /// does not open again until the pointer has left once.
@@ -780,7 +794,8 @@ impl Hover {
     /// Whether the line shows at time `t`. Never with the status on pointing turned off.
     pub fn at(&mut self, t: u64) -> bool {
         if !self.times.peek || self.dismissed { self.shown = false; return false; }
-        if self.inside != self.shown && t.saturating_sub(self.since) >= self.need() {
+        let rested = self.rest_at().is_some_and(|r| t >= r);
+        if self.inside != self.shown && (rested || t.saturating_sub(self.since) >= self.need()) {
             // It folds back at the end of the grace: kept, for the quick reopen.
             if self.shown { self.hid = Some(self.since.saturating_add(self.times.out_ms)); }
             self.shown = self.inside;
@@ -789,7 +804,10 @@ impl Hover {
     }
     /// How long until the answer may change, if it may.
     pub fn wait_ms(&self, t: u64) -> Option<u64> {
-        (self.times.peek && !self.dismissed && self.inside != self.shown).then(|| self.need().saturating_sub(t.saturating_sub(self.since)))
+        (self.times.peek && !self.dismissed && self.inside != self.shown).then(|| {
+            let whole = self.need().saturating_sub(t.saturating_sub(self.since));
+            self.rest_at().map_or(whole, |r| whole.min(r.saturating_sub(t)))
+        })
     }
 }
 
@@ -1269,8 +1287,10 @@ mod tests {
         let mut h = Hover::default();
         assert!(!h.at(0));
         h.enter(1000);
+        // M142: a pointer that keeps moving on the island waits the whole rest; one that stops opens it sooner (below).
+        assert_eq!(h.wait_ms(1000), Some(HOVER_REST_MIN_MS), "look again once it could count as resting");
+        keep_moving(&mut h, 1000, 1000 + HOVER_IN_MS - 1);
         assert!(!h.at(1000 + HOVER_IN_MS - 1), "not yet");
-        assert_eq!(h.wait_ms(1000), Some(HOVER_IN_MS));
         assert!(h.at(1000 + HOVER_IN_MS));
         assert_eq!(h.wait_ms(1000 + HOVER_IN_MS), None, "settled");
         h.exit(2000);
@@ -1322,6 +1342,7 @@ mod tests {
         // It leaves and comes back: the usual rest, then it opens.
         h.exit(9100); h.enter(9200);
         assert!(!h.at(9201));
+        keep_moving(&mut h, 9200, 9200 + HOVER_IN_MS - 1);
         assert!(h.at(9200 + HOVER_IN_MS));
         // Closed with the pointer elsewhere: a fresh hover, as before.
         let mut f = Hover::after_close(HoverTimes::USUAL, false, 1000);
@@ -1332,8 +1353,44 @@ mod tests {
         let slow = HoverTimes { in_ms: 900, out_ms: 300, peek: true };
         let mut s = Hover::after_close(slow, false, 0);
         s.enter(100);
+        keep_moving(&mut s, 100, 999);
         assert!(!s.at(100 + HOVER_IN_MS) && s.at(1000));
     }
+    #[test]
+    fn the_panel_opens_as_soon_as_the_pointer_rests_and_never_for_a_pointer_passing_over() {
+        // M142 (the founder, 3 Dec 2026: "it's lagging"): stopping on the notch opens it after the short rest, not the whole wait.
+        let mut h = Hover::default();
+        h.enter(1000); h.moved(1030);
+        assert!(!h.at(1030 + HOVER_STILL_MS - 1), "still moving a moment ago");
+        assert!(h.at(1030 + HOVER_STILL_MS), "rested");
+        assert!(1030 + HOVER_STILL_MS - 1000 < HOVER_IN_MS, "sooner than the old wait");
+        // Never before the least rest, even if it came to rest the moment it arrived.
+        let mut q = Hover::default();
+        q.enter(0);
+        assert!(!q.at(HOVER_REST_MIN_MS - 1));
+        assert!(q.at(HOVER_REST_MIN_MS));
+        // A pointer moving on (a crossing at any speed) never rests, and is gone before the whole wait.
+        let mut c = Hover::default();
+        c.enter(0); keep_moving(&mut c, 0, 260); c.exit(264);
+        for t in [264, 300, 1000] { assert!(!c.at(t), "{t}"); }
+        // A setting shorter than the least rest is simply that wait (nothing to make sooner).
+        let mut f = Hover::default();
+        f.set_times(HoverTimes { in_ms: 50, out_ms: 300, peek: true });
+        f.enter(0); keep_moving(&mut f, 0, 60);
+        assert!(f.at(50));
+        // The shell looks again when it could count as resting.
+        let mut w = Hover::default();
+        w.enter(0); w.moved(200);
+        assert_eq!(w.wait_ms(200), Some(HOVER_STILL_MS));
+        assert_eq!(w.wait_ms(230), Some(30), "still the rest, sooner than the whole wait");
+    }
+    #[test]
+    fn the_speed_measure_counts_the_same_rest_as_the_shell() {
+        let script = include_str!("../../../runner/scripts/m110-speed.ts");
+        assert!(script.contains(&format!("const HOVER_REST_MIN_MS = {HOVER_REST_MIN_MS};")), "runner/scripts/m110-speed.ts must mirror HOVER_REST_MIN_MS");
+    }
+    /// A pointer that moves every 10 ms from `from` to `to`.
+    fn keep_moving(h: &mut Hover, from: u64, to: u64) { let mut t = from; while t <= to { h.moved(t); t += 10; } h.moved(to); }
     #[test]
     fn crossing_the_notch_along_the_menu_bar_even_slowly_does_not_open_it() {
         // From the menus on the left to the icons on the right: 185 points at an unhurried 700 points a second is 264 ms. (M66
@@ -1497,8 +1554,8 @@ mod tests {
             let mut h = Hover::new();
             h.set_times(HoverTimes { in_ms: open, out_ms: close, peek: true });
             h.enter(1000);
-            assert!(!h.at(1000 + open - 1), "{open}: not yet");
-            assert_eq!(h.wait_ms(1000), Some(open));
+            keep_moving(&mut h, 1000, 1000 + open - 1);
+            assert!(!h.at(1000 + open - 1), "{open}: not yet, still moving");
             assert!(h.at(1000 + open), "{open}: open");
             h.exit(5000);
             assert!(h.at(5000 + close - 1), "{close}: still open");

@@ -15,7 +15,8 @@ const fast: SpeedSample = {
 
 describe("M110 speed budgets", () => {
   test("all budgets match the M110 targets", () => {
-    expect(SPEED_BUDGETS.hoverToSmallMs).toBeLessThanOrEqual(100);
+    // M142: the hover now counts the shell's rest and the full fade in, as a person feels it.
+    expect(SPEED_BUDGETS.hoverToSmallMs).toBeLessThanOrEqual(400);
     expect(SPEED_BUDGETS.clickToOpenMs).toBeLessThanOrEqual(200);
     expect(SPEED_BUDGETS.askKeyToTypingMs).toBeLessThanOrEqual(100);
     expect(SPEED_BUDGETS.launchToNotchMs).toBeLessThanOrEqual(500);
@@ -32,7 +33,7 @@ describe("M110 speed budgets", () => {
   });
 
   test("fails and names every metric that is over budget", () => {
-    const slow: SpeedSample = { ...fast, hoverToSmallMs: 145, clickToOpenMs: 260 };
+    const slow: SpeedSample = { ...fast, hoverToSmallMs: 450, clickToOpenMs: 260 };
     const r = evaluateSpeed(slow);
     expect(r.ok).toBe(false);
     expect(r.over.map((x) => x.key)).toEqual(["hoverToSmallMs", "clickToOpenMs"]);
@@ -46,9 +47,9 @@ describe("M110 speed budgets", () => {
   });
 
   test("formats a plain report showing measured value, budget, and PASS or FAIL", () => {
-    const out = formatSpeedReport(evaluateSpeed({ ...fast, hoverToSmallMs: 120 }));
+    const out = formatSpeedReport(evaluateSpeed({ ...fast, hoverToSmallMs: 420 }));
     expect(out).toContain("Hover to small notch");
-    expect(out).toContain("120 ms");
+    expect(out).toContain("420 ms");
     expect(out).toContain("FAIL");
     expect(out).toContain("PASS");
     expect(out).not.toContain("—");

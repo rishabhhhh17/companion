@@ -15,7 +15,8 @@ export type SpeedKey = keyof SpeedSample;
 
 export const SPEED_BUDGETS: Readonly<Record<SpeedKey, number>> = {
   launchToNotchMs: 500,
-  hoverToSmallMs: 100,
+  // M142: the real hover, from the pointer resting to the panel fully shown, the shell's rest included.
+  hoverToSmallMs: 400,
   clickToOpenMs: 200,
   askKeyToTypingMs: 100,
   doneToNotchMs: 500,

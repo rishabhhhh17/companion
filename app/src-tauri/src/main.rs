@@ -624,6 +624,8 @@ fn island_pointer_moved() {
     let pt = (m.x, ph - m.y);
     let window = island_rect(ph);
     let pass = island::island_pass(window, shape, pt);
+    // M142: each move on the island; once the pointer stops, the panel opens after a short rest (island.rs Hover::moved).
+    if !pass && window.is_some_and(|w| island::contains(w, pt)) { ISLAND_HOVER.lock().unwrap_or_else(|e| e.into_inner()).moved(now() as u64); }
     if ISLAND_PASS.swap(pass, Ordering::SeqCst) == pass { return; }
     ISLAND.with(|i| { if let Some(p) = i.borrow().as_ref() { p.setIgnoresMouseEvents(pass); } });
     if pass { island_hover_changed(false); } else if window.is_some_and(|w| island::contains(w, pt)) { island_hover_changed(true); }

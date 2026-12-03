@@ -90,7 +90,7 @@ describe("Home's place", () => {
 describe("the island's hover panel", () => {
   const style = read("./style.css");
   test("it arrives once its shape is mostly there, and leaves first, fast", () => {
-    expect(style).toContain(".island-panel[data-shown] { visibility: visible; opacity: 1; scale: 1; transition: opacity var(--dur-2) var(--ease-out) var(--seq-island-panel-at), scale var(--dur-2) var(--ease-out) var(--seq-island-panel-at), visibility 0s var(--seq-island-panel-at); }");
+    expect(style).toContain(".island-panel[data-shown] { visibility: visible; opacity: 1; scale: 1; transition: opacity var(--dur-1) var(--ease-out) var(--seq-island-panel-at), scale var(--dur-1) var(--ease-out) var(--seq-island-panel-at), visibility 0s var(--seq-island-panel-at); }");
     expect(style).toMatch(/\.island-panel \{[^}]*transition: opacity var\(--dur-exit-menu\) linear, scale var\(--dur-exit-menu\) var\(--ease-exit\), visibility 0s linear var\(--dur-exit-menu\); \}/);
   });
   test("its words go as the shape starts to tuck back, never cut by the shape's edge", () => {
