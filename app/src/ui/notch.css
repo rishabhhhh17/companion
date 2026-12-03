@@ -234,4 +234,4 @@
 
 /* M145 (the founder's real screen, 4 Dec 2026: "Squibby practice signup page works. Last fix proven…" cut off): the one line
    under the greeting wraps to a second, balanced line instead of trailing off; the panel measures its own height (island.tsx). */
-.island-panel[data-layout] .nb-hint { white-space: normal; text-wrap: balance; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; line-clamp: 2; max-width: 32ch; justify-self: center; }
+.island-panel[data-layout] .nb-hint { white-space: normal; text-wrap: balance; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; line-clamp: 2; padding-inline: var(--space-3); }

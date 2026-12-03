@@ -363,7 +363,15 @@ pub const REST_R: f64 = 11.0;
 
 /// The height of the island's row on a display: the menu bar's (the notch's on a notched Mac), or the thin line's where no
 /// menu bar shows. Home's band sits in it, and Home's body hangs under it.
-pub fn band_h(d: &Display) -> f64 { menu_bar(d).unwrap_or_else(|| rest_frame(d)[3]) }
+/// M145 (found on the founder's Mac, 4 Dec 2026): never shorter than the menu bar line itself (the work area's top). On a 14
+/// inch MacBook Pro the notch is 32 points but macOS's menu bar is 33; Home's body drawn from 32 overlapped the menu bar by one
+/// point, and a web page drawing inside the menu bar row outside the notch makes macOS back the whole menu bar (the two blue
+/// bars either side of the notch while Home was open). The band reaches the line, and the body starts below it.
+pub fn band_h(d: &Display) -> f64 {
+    let notch = menu_bar(d).unwrap_or_else(|| rest_frame(d)[3]);
+    let line = d.work[1] - d.frame[1];
+    if (18.0..=44.0).contains(&line) { notch.max(line) } else { notch }
+}
 
 /// Home's window and the shape's measures inside it, as the page is told them (homeShape.ts HomeGeom). `kind`: what the
 /// shape grows from ("notch", "pill", "edge"), or "free" with no island (turned off in Settings): then the body only fades in
@@ -402,7 +410,9 @@ pub fn home_panel(on: Option<&Display>, sizes: &[HomeSize], now: HomeSize, spot:
     let bh = band_h(d);
     // M96: the small chat is one shape out of the notch, as wide at the menu bar row as below it (the approved mock); the
     // full Home keeps the band of the notch and its wings (F18).
-    let band_w = if now == HomeSize::CHAT { now.w.max(r[2] + 2.0 * WING).min(fw) } else { (r[2] + 2.0 * WING).min(fw) };
+    // M145 (found on the founder's Mac, 4 Dec 2026): on a notch, Home's band is the notch's own width. Wings in the menu bar
+    // row beside the notch, joined to the body, made macOS back the whole menu bar while Home was open.
+    let band_w = if now == HomeSize::CHAT { now.w.max(r[2] + 2.0 * WING).min(fw) } else if d.notch.is_some() { r[2].min(fw) } else { (r[2] + 2.0 * WING).min(fw) };
     let wide_w = w.min(d.work[2]).max(0.0);
     let body_w = now.w.min(wide_w).max(0.0);
     // Hanging from the band; never above the work area (a reading where the work area starts lower).
@@ -885,6 +895,21 @@ mod tests {
     fn air() -> Display { Display { id: "1440x900@0,0".into(), frame: [0.0, 0.0, 1440.0, 900.0], work: [0.0, 24.0, 1440.0, 806.0], primary: true, notch: None } }
     fn inside(r: Rect, outer: Rect) -> bool { r[0] >= outer[0] - 0.01 && r[1] >= outer[1] - 0.01 && r[0] + r[2] <= outer[0] + outer[2] + 0.01 && r[1] + r[3] <= outer[1] + outer[3] + 0.01 }
     fn cx(r: Rect) -> f64 { r[0] + r[2] / 2.0 }
+
+    #[test]
+    fn m145_homes_body_starts_below_the_menu_bar_line_never_inside_it() {
+        // The founder's Mac: a 32 point notch, but the menu bar (and the work area) starts at 33. Home's body drawn from 32
+        // made macOS back the whole menu bar. The band reaches 33 and the body starts there.
+        let mut d = mbp14();
+        d.work = [0.0, 33.0, 1512.0, 874.0];
+        assert_eq!(band_h(&d), 33.0);
+        let p = home_panel(Some(&d), &[HomeSize::STANDARD], HomeSize::STANDARD, None).unwrap();
+        assert!(p.frame[1] + p.body_top >= d.work[1], "the body starts at or below the menu bar line");
+        assert_eq!(p.band.1, 33.0);
+        // Where the line and the notch agree, nothing changes.
+        assert_eq!(band_h(&mbp14()), 32.0);
+        assert_eq!(band_h(&air()), 24.0);
+    }
 
     #[test]
     fn the_notch_is_read_from_the_two_areas_beside_it() {
@@ -2480,9 +2505,10 @@ mod m96_tests {
         assert_eq!(chat.frame, full.frame);
         assert_eq!((chat.body_w, chat.min_h, chat.max_h), (460.0, 266.0, 266.0));
         assert_eq!((full.body_w, full.min_h, full.max_h), (688.0, 480.0, 480.0));
-        // One shape out of the notch: as wide at the menu bar row as below it; the full Home keeps the notch and its wings.
+        // One shape out of the notch: as wide at the menu bar row as below it. M145: the full Home's band is the notch's own
+        // width on a notch (wings joined to the body made macOS back the whole menu bar).
         assert_eq!(chat.band.0, 460.0);
-        assert_eq!(full.band.0, rest_frame(&d)[2] + 2.0 * WING);
+        assert_eq!(full.band.0, rest_frame(&d)[2]);
         assert_eq!(chat.body_h(9999.0), 266.0);
         let r = shape_rects(&chat, true, 480.0);
         assert_eq!(r[1][2], 460.0);

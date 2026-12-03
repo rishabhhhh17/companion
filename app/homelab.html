@@ -4,7 +4,8 @@
 // A stand-in shell for this check page only (never built). It answers Home's geometry as the shell does for the tall
 // layout at the standard size (island.rs HomeSize::STANDARD, 640 wide), opened, and the founder's look settings.
 const q = new URLSearchParams(location.search);
-const geom = { kind: "notch", pw: 760, ph: 700, cx: 380, rest: { w: 185, h: 32 }, band: { w: 245, h: 32 }, body: { w: Number(q.get("w") || 640), minH: 300, maxH: Number(q.get("max") || 640), top: 32 } };
+const N = (k, d) => Number(q.get(k) || d);
+const geom = { kind: "notch", pw: N("pw", 760), ph: N("ph", 700), cx: N("cx", 380), rest: { w: 185, h: 32 }, band: { w: N("bw", 245), h: N("bh", 32) }, body: { w: Number(q.get("w") || 640), minH: 300, maxH: Number(q.get("max") || 640), top: N("top", 32) } };
 const values = { "look.layout": q.get("layout") || "tall", "look.material": q.get("material") || "squibby", "you.name": "", ...JSON.parse(q.get("v") || "{}") };
 const listeners = new Map();
 window.__TAURI__ = { core: { invoke: async (c) => c === "home_geom" ? { geom, shown: true } : c === "settings_get" ? { values, usual: {}, project: null, migrated: ["pageStorage.v1"], problems: [], changed: [] } : null },
@@ -12,4 +13,4 @@ window.__TAURI__ = { core: { invoke: async (c) => c === "home_geom" ? { geom, sh
 try { localStorage.setItem("companion.onboarded", "1"); } catch {}
 setTimeout(() => { for (const cb of listeners.get("opened") || []) cb({ payload: { keyboard: false, instant: true } }); }, 800);
 </script></head>
-<body class="home-page" data-label="card" style="background:#3b4252"><div id="root"></div><script type="module" src="/src/card.tsx"></script></body></html>
+<body class="home-page" data-label="card" style="background:#3b4252"><script>if (new URLSearchParams(location.search).get("bg") === "none") document.body.style.background = "transparent";</script><div id="root"></div><script type="module" src="/src/card.tsx"></script></body></html>

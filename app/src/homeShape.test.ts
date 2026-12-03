@@ -50,8 +50,9 @@ describe("the shape's geometry", () => {
   test("the corners and shoulders grow with the same motion, never a step", () => {
     const c = outline(mbp14, { phase: "closed", hover: false, bodyH: 0 }), o = outline(mbp14, { phase: "open", hover: false, bodyH: 480 });
     expect([c.r, o.r]).toEqual([REST_R, OPEN_R]);
-    expect([c.sTop, o.sTop]).toEqual([SHOULDER_REST, SHOULDER_OPEN]);
-    expect([c.sJoin, o.sJoin]).toEqual([0, SHOULDER_OPEN]);
+    // M145: on a notch, Home open has no shoulders in the menu bar row (they made macOS back the whole menu bar).
+    expect([c.sTop, o.sTop]).toEqual([SHOULDER_REST, 0]);
+    expect([c.sJoin, o.sJoin]).toEqual([0, 0]);
     // The radii are uniform scales of a round piece, so they never stretch: each corner's scale is the same on x and y.
     const t = shapeTransforms(mbp14, { phase: "closed", hover: false, bodyH: 0 });
     expect(t.cornerL).toMatch(/scale\(0\.458\)$/);
@@ -301,8 +302,9 @@ describe("growing on from the small panel (M70 step 4)", () => {
     const t = shapeTransforms(mbp14, { phase: "open", hover: false, bodyH: 480 });
     // The strip starts a point inside the left corner and is two points wider than the gap between the corners.
     expect(t.strip).toBe(`translate(${-(344 - OPEN_R) - 1}px, 0px) scale(1, 1)`);
-    expect(t.topL.startsWith(`translate(${-132.5 - SHOULDER_OPEN + 1}px, 0px)`)).toBe(true);
-    expect(t.topR.startsWith(`translate(${132.5 - 1}px, 0px)`)).toBe(true);
+    // M145: on a notch, open Home has no shoulders, so they are scaled to nothing.
+    expect(t.topL).toMatch(/scale\(0\)$/);
+    expect(t.topR).toMatch(/scale\(0\)$/);
     // Collapsed on the panel there are no shoulders, so nothing moves out past the panel's side.
     const p = shapeTransforms(mbp14, { phase: "closed", hover: false, bodyH: 480, from });
     expect(p.topL).toMatch(/scale\(0\)$/);

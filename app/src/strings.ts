@@ -268,7 +268,7 @@ export const S = {
     undoWholeFix: "Undo the whole fix",
     seeProof: "See proof",
     // The notch's hover panel, when nothing is live (4.3): one true line.
-    notchWorks: (name: string, ago: string) => `${name} works. Last fix proven ${ago}.`,
+    notchWorks: (name: string, ago: string) => `${name} works, proven ${ago}.`,
     notchFailing: (name: string, ago: string, rung?: string | null) => `${name} has a problem. ${failedCheckWords(rung)} ${ago}.`,
     notchNotChecked: (name: string) => `${name} is not checked yet.`,
     notchNothing: "Nothing is running.",

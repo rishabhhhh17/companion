@@ -380,7 +380,7 @@ describe("the status headline (F28, 4.1)", () => {
     expect([s.kind, s.verdict.headline, s.main]).toEqual(["noProject", S.home.noProject, "folder"]);
   });
   test("the notch's one true line says the same, in a sentence", () => {
-    expect(notchStatusLine(homeStatus(withHistory([row({})]), P, NOW), P)).toBe("test-shop works. Last fix proven 2 hours ago.");
+    expect(notchStatusLine(homeStatus(withHistory([row({})]), P, NOW), P)).toBe("test-shop works, proven 2 hours ago.");
     expect(notchStatusLine(homeStatus(withHistory([row({ status: "not_done", proof: "failed" })]), P, NOW), P)).toBe("test-shop has a problem. A check failed 2 hours ago.");
     expect(notchStatusLine(homeStatus(initial(), P, NOW), P)).toBe("test-shop is not checked yet.");
     expect(notchStatusLine(homeStatus(initial(), "", NOW), "")).toBe(S.home.notchNothing);

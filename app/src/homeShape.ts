@@ -189,7 +189,11 @@ export function outline(g: HomeGeom, s: ShapeState) {
     // M70 step 4: grown from the small panel, the band never narrows while the body grows (a pinch at the neck). It keeps
     // the panel's width until the shape is open, then eases back to the notch and its wings (homeShape.css data-from).
     const bw = s.phase === "opening" && s.from ? Math.max(g.band.w, s.from.w) : g.band.w;
-    return { bw, bh: g.band.h, top: g.band.h, w: g.body.w, hm: Math.max(0, h - OPEN_R), r: OPEN_R, sTop: SHOULDER_OPEN, sJoin: SHOULDER_OPEN };
+    // M145 (found on the founder's Mac, 4 Dec 2026): on a notch, nothing of Home but the notch-wide band is drawn in the menu
+    // bar row once open. The shoulders there (concave pieces beside the band) made macOS back the whole menu bar (two blue
+    // bars beside the notch); the band meets the body square, as the best notch apps' necks do.
+    const sh = g.kind === "notch" ? 0 : SHOULDER_OPEN;
+    return { bw, bh: g.band.h, top: g.band.h, w: g.body.w, hm: Math.max(0, h - OPEN_R), r: OPEN_R, sTop: sh, sJoin: sh };
   }
   // M70, collapsed on the small panel: the band keeps the row's height (only its width changes), and the panel below it is
   // the body, so the band's foot and the body's top never part while the two springs run (OPEN_W, then OPEN_H). Its
