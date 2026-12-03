@@ -266,15 +266,23 @@ export const limitShown = (v: LimitView): boolean => v.reason !== "recaps";
 
 // ---------- the plans sheet: Pro and Max ----------
 
-export type Choice = { item: Item; label: string; ready: boolean };
+/** `was`: M141 early bird, the real price after the launch, crossed out beside the launch price (never an invented one). */
+export type Choice = { item: Item; label: string; ready: boolean; was?: string };
 export type PlanOffer = { tier: "pro" | "max"; title: string; lines: string[]; choices: Choice[] };
 /** The plans sheet: Pro and Max, each with Yearly first, then Monthly, priced from prices.json. On Pro, only Max (a move
  *  up). A choice shows only with its price set; it is ready only when the shell says the server can sell it now. */
 export function plansSheet(s: PlanStatus, p: Prices = PRICES): { plans: PlanOffer[]; lines: string[]; ready: boolean } {
   const l = S.m79.includes;
-  const choice = (item: Item, term: "yearly" | "monthly", price: number | null): Choice[] =>
-    price ? [{ item, label: S.plan.choose(term === "yearly" ? S.plan.yearly : S.plan.monthly, term === "yearly" ? S.m79.perYear(money(price, p)) : S.m79.perMonth(money(price, p))), ready: s.paymentsOn && s.checkout[item] }] : [];
   const now = proPrices(s, p), launch = launchLine(s, p);
+  const wasOf = (item: Item): string | undefined => {
+    const after = !now.launch ? null : item === "pro_monthly" ? p.proMonthlyAfterLaunch : item === "pro_yearly" ? p.proYearlyAfterLaunch : null;
+    return after ? money(after, p) : undefined;
+  };
+  const choice = (item: Item, term: "yearly" | "monthly", price: number | null): Choice[] => {
+    if (!price) return [];
+    const was = wasOf(item);
+    return [{ item, label: S.plan.choose(term === "yearly" ? S.plan.yearly : S.plan.monthly, term === "yearly" ? S.m79.perYear(money(price, p)) : S.m79.perMonth(money(price, p))), ready: s.paymentsOn && s.checkout[item], ...(was ? { was } : {}) }];
+  };
   const pro: PlanOffer = { tier: "pro", title: S.plan.pro, lines: [...(launch ? [launch] : []), ...l.pro], choices: [...choice("pro_yearly", "yearly", now.yearly), ...choice("pro_monthly", "monthly", now.monthly)] };
   const max: PlanOffer = { tier: "max", title: S.plan.max, lines: [...l.max], choices: [...choice("max_yearly", "yearly", p.maxYearly), ...choice("max_monthly", "monthly", p.maxMonthly)] };
   const plans = (s.plan === "pro" ? [max] : [pro, max]).filter((o) => o.choices.length > 0);

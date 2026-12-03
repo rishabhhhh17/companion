@@ -3145,8 +3145,11 @@ export const S = {
     choose: (name: string, price: string) => `${name}, ${price}`,
     usPrices: "US prices. Your local price and tax show at checkout.",
     // M139: the launch price, with its real end. Amounts come from prices.json.
+    // M141 (the founder, 3 Dec 2026: "let it be 25, cut 19, and early bird"): the real later price crossed out, the early bird price.
     launchLine: (month: string, year: string, monthAfter: string, yearAfter: string, seats: number) =>
-      `Launch price for the first ${seats} people on Pro: ${month} a month or ${year} a year. After that it is ${monthAfter} or ${yearAfter}. You keep the launch price for as long as you stay on Pro.`,
+      `Early bird price for the first ${seats} people on Pro: ${month} a month or ${year} a year, instead of ${monthAfter} or ${yearAfter}. You keep it for as long as you stay on Pro.`,
+    earlyBird: "Early bird",
+    wasPrice: (was: string) => `usually ${was}`,
     opensBrowser: "Checkout opens in your browser. Dodo handles the payment, tax and receipts, and your plan turns on by itself.",
     notReady: "Checkout is not ready yet. Nothing has been charged.",
     waitingTitle: "Waiting for your payment",

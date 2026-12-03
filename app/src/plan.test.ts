@@ -230,12 +230,16 @@ describe("M139: Pro's launch price (founder, 3 Dec 2026)", () => {
     const sheet = plansSheet(on());
     expect(sheet.plans[0].choices.map((c) => c.label).join(" | ")).toContain("$19 a month");
     expect(sheet.plans[0].choices.map((c) => c.label).join(" | ")).toContain("$180 a year");
-    expect(sheet.plans[0].lines[0]).toBe("Launch price for the first 500 people on Pro: $19 a month or $180 a year. After that it is $25 or $240. You keep the launch price for as long as you stay on Pro.");
+    expect(sheet.plans[0].lines[0]).toBe("Early bird price for the first 500 people on Pro: $19 a month or $180 a year, instead of $25 or $240. You keep it for as long as you stay on Pro.");
+    // M141: the crossed out price is the real one after the launch, on Pro only; Max has none.
+    expect(sheet.plans[0].choices.map((c) => [c.item, c.was])).toEqual([["pro_yearly", "$240"], ["pro_monthly", "$25"]]);
+    expect(sheet.plans[1].choices.every((c) => c.was === undefined)).toBe(true);
   });
   test("once it is over (or an older server that never says it): $25 and $240, and no launch line", () => {
     for (const s of [on({ launchPrice: false }), on({ launchPrice: undefined }), on({ launchPrice: "true" })]) {
       expect(proPrices(s)).toEqual({ monthly: 25, yearly: 240, launch: false });
       expect(launchLine(s)).toBeNull();
+      expect(plansSheet(s).plans[0].choices.every((c) => c.was === undefined)).toBe(true);   // nothing crossed out after the launch
       expect(plansSheet(s).plans[0].choices.map((c) => c.label).join(" | ")).toContain("$25 a month");
       expect(planIncludes(s).find((x) => x.id === "pro")?.price).toBe("$25 a month");
     }

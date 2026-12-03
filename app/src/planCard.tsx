@@ -69,7 +69,7 @@ export function PlansSheet({ status, onClose }: { status: PlanStatus; onClose: (
           <p className="plan-line">{o.title}</p>
           <ul>{o.lines.map((l) => <li className="plan-fact" key={l}>{l}</li>)}</ul>
           <div className="pro-choices">
-            {o.choices.map((c) => <Button key={c.item} size="lg" disabled={!c.ready} onClick={() => open(c.item)}>{c.label}</Button>)}
+            {o.choices.map((c) => <Button key={c.item} size="lg" disabled={!c.ready} onClick={() => open(c.item)}>{c.was ? <span className="pro-price"><span className="pro-early">{S.plan.earlyBird}</span>{c.label}<s className="pro-was" aria-label={S.plan.wasPrice(c.was)}>{c.was}</s></span> : c.label}</Button>)}
           </div>
         </div>
       ))}
