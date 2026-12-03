@@ -293,7 +293,8 @@ describe("M70 step 4: the small panel says something useful at once, and leaves 
   test("every action looks like a button, each with its colour tile (M71: the mock's raised pills, no blue main one)", () => {
     // M96 (changed on purpose, the founder approved the HeyClicky style mock, 15 Nov): one glowing lavender pill with the
     // action's own words, no tile and no icon in it (notchMinimal.ts hoverPill).
-    expect(view).toContain('<button className="nb-pill" type="button"');
+    // M143 (the founder's repos lab): the pill's face is WebKit glass, so it carries its ref and its glass mark.
+    expect(view).toContain('<button className="nb-pill" ref={pillRef} type="button"');
     expect(view).not.toContain("<Tile");
     expect(view).not.toContain('kind={i === 0 ? "secondary" : "quiet"}');
     expect(view).toContain("{pill.words}");

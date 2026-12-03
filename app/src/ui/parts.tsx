@@ -689,11 +689,13 @@ export type RowAction = { label: string; onClick: () => void; colour?: Colour; i
  *  an action (M72: a row with Undo still says when). `id` goes on the row's own button when it has one, so the keyboard can
  *  come back to it after Edit, Start over or Remove (M72, finding 3); `rowId` names the row itself (History scrolls to it).
  *  `expanded`: the row opens something under it (aria-expanded). `flash`: the row flashes once (History, from Now, F28). */
-export function ListRow({ colour, icon, mark, title, line, fact, factColour, onOpen, openLabel, action, id, rowId, expanded, flash, ghost }: {
+export function ListRow({ colour, icon, mark, title, line, fact, factColour, onOpen, openLabel, action, id, rowId, expanded, flash, ghost, backdrop }: {
   colour: Colour; icon?: IconName; mark?: ReactNode; title: ReactNode; line?: ReactNode; fact?: ReactNode; factColour?: Colour;
   onOpen?: () => void; openLabel?: string; action?: RowAction | null; id?: string; rowId?: string; expanded?: boolean; flash?: boolean;
   /** M73 (fluid, item 15): an example of what will appear, drawn faintly; a picture only (the empty row says it in words). */
   ghost?: boolean;
+  /** M143: a decorative layer behind the row's words (an empty state's dithered background, fx/lazy.tsx). */
+  backdrop?: ReactNode;
 }) {
   const lineId = useId();
   const words = <>
@@ -702,7 +704,8 @@ export function ListRow({ colour, icon, mark, title, line, fact, factColour, onO
   </>;
   const factShown = fact != null && fact !== "" ? <span className="ui-mrow-fact" data-c={factColour}>{fact}</span> : null;
   return (
-    <li className="ui-mrow" id={onOpen ? rowId : rowId ?? id} data-open={onOpen ? "" : undefined} data-flash={flash || undefined} data-ghost={ghost || undefined} aria-hidden={ghost || undefined}>
+    <li className="ui-mrow" id={onOpen ? rowId : rowId ?? id} data-open={onOpen ? "" : undefined} data-flash={flash || undefined} data-ghost={ghost || undefined} aria-hidden={ghost || undefined} data-bg={backdrop ? "" : undefined}>
+      {backdrop ? <span className="ui-mrow-bg" aria-hidden="true">{backdrop}</span> : null}
       {onOpen
         ? <button type="button" className="ui-mrow-main" id={id} aria-label={openLabel} aria-describedby={openLabel && line ? lineId : undefined} aria-expanded={expanded} onClick={onOpen}>{words}{action ? null : factShown}</button>
         : <div className="ui-mrow-main">{words}{action ? null : factShown}</div>}
@@ -714,11 +717,14 @@ export function ListRow({ colour, icon, mark, title, line, fact, factColour, onO
 
 /** A list with nothing in it yet: what will appear there, and one action. M73: with `example`, one faint row first that
  *  shows exactly what will appear (a picture only, hidden from VoiceOver: the empty row says it in words). */
-export function EmptyRow({ icon = "dash", title, line, action, example }: { icon?: IconName; title: ReactNode; line?: ReactNode; action?: RowAction | null;
+export function EmptyRow({ icon = "dash", title, line, action, example, backdrop }: { icon?: IconName; title: ReactNode; line?: ReactNode; action?: RowAction | null;
+  /** M143: the empty state's decorative background (the screen passes fx/lazy.tsx DitherBg; this file never draws WebGL). */
+  backdrop?: ReactNode;
   example?: { colour: Colour; icon?: IconName; title: string; line?: string; fact?: string } }) {
   return <>
     {example ? <ListRow ghost colour={example.colour} icon={example.icon} title={example.title} line={example.line} fact={example.fact} /> : null}
-    <ListRow colour="grey" icon={icon} title={title} line={line} action={action} />
+    {/* M143: the empty state's own row can sit on the pixel look, made by a shader in the page's colours (loaded only when shown). */}
+    <ListRow colour="grey" icon={icon} title={title} line={line} action={action} backdrop={backdrop} />
   </>;
 }
 

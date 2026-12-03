@@ -1,0 +1,14 @@
+/* M143, the founder's repos lab (Paper shaders, ShaderGradient, react-three-fiber and WebKit glass): the boxes the effects
+   draw in. Colours only from tokens.css; the effects themselves read the same tokens (fx/still.ts token). Each effect is
+   decoration behind words that are already in the page. */
+/* An empty state's row on the pixel look (fx/dither.tsx), quiet behind its words. */
+.ui-mrow[data-bg] { position: relative; isolation: isolate; overflow: hidden; border-radius: var(--r-control); }
+.ui-mrow-bg { position: absolute; inset: 0; z-index: -1; opacity: .55; pointer-events: none; }
+/* First run: slow moving light with the mark in liquid chrome (fx/light.tsx, fx/metal.tsx). */
+.fx-hero { position: relative; height: 132px; margin: 0 0 var(--space-4); border-radius: var(--r-card); overflow: hidden; display: grid; place-items: center; background: var(--surface-1); }
+.fx-hero-mark { position: relative; display: grid; place-items: center; }
+/* The proven moment: the receipt as a 3D slip over the light (fx/slip.tsx). */
+.fx-proven { position: relative; height: 260px; margin: 0 0 var(--space-4); border-radius: var(--r-card); overflow: hidden; background: var(--surface-1); }
+/* About: the mark in liquid chrome where the character was. */
+.set-about-mark { display: grid; place-items: center; width: 64px; height: 64px; }
+.set-about-mark img { display: block; }

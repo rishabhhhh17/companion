@@ -1,0 +1,7 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8" /><title>M143 check</title>
+<script>
+// A stand-in for the shell, for this check page only (never built: vite.config.ts lists the real pages).
+window.__TAURI__ = { core: { invoke: async (c) => (c === "settings_get" ? { values: {}, usual: {}, project: null, migrated: ["pageStorage.v1"], problems: [], changed: [] } : null) }, event: { listen: async () => () => {} } };
+</script></head>
+<body><div id="root"></div><script type="module" src="/fxlab/lab.tsx"></script></body></html>

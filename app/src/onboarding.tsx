@@ -1,4 +1,5 @@
 import { AiToolsScreen } from "./aiToolsScreen.tsx";
+import { MetalLogo, MovingLight } from "./fx/lazy.tsx";
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import type { ApprovalCard, DoctorItem, Model } from "./model.ts";
 import type { Command } from "../../protocol/index.ts";
@@ -189,6 +190,9 @@ export function Onboarding({ doctor, connected, keyTested, project, send, pickFo
         {/* M69 (the YC benchmark spec 3.10, corrected by F29): the welcome words and the three promises on the left, a short
             loop of a real fix on the right (or under them in tall), with a visible Pause. The key named is the Fix it key in
             use, only when it has one (F28). */}
+        {/* M143 (the founder's repos lab): the first run opens on slow moving light and the mark in liquid chrome, both loaded
+            only now, both still with Reduce Motion. */}
+        <div className="fx-hero" aria-hidden="true"><MovingLight /><span className="fx-hero-mark"><MetalLogo size={88} /></span></div>
         <div className="fr-welcome">
           <div className="fr-welcome-words">
             <h2 className="fr-title">{twoTone(S.screens.welcomeTitle)[0]}<span className="fr-title-2">{twoTone(S.screens.welcomeTitle)[1]}</span></h2>

@@ -215,3 +215,10 @@
    The shell lays its glass under the open panel (shell_traypop.rs island_glass_sync) and says so (data-glass). The notch's own
    black stays at the top, where the camera housing is, and melts into the glass below it, as glass Home does (--mat-top). */
 .island[data-glass]:is([data-mode="peek"], [data-mode="wingsPeek"]) .island-shape { background: linear-gradient(to bottom, var(--notch) 0, var(--notch) var(--row), transparent calc(var(--row) + 26px)); }
+
+/* ---------- M143: the hover panel's pill in WebKit glass (fx/panelGlass.tsx) ----------
+   The glass is the pill's face, bending the panel's own backdrop; the words stay the notch's own ink, above it. Stop keeps
+   its quiet fill (it is never glass). */
+.island-panel button.nb-pill[data-glass] { background: transparent; box-shadow: none; color: var(--notch-ink); overflow: hidden; }
+.island-panel button.nb-pill[data-glass] > .fx-panel-glass { z-index: 0; pointer-events: none; }
+.island-panel button.nb-pill > .nb-pill-words, .island-panel button.nb-pill > .nb-dot { position: relative; z-index: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; }

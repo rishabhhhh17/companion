@@ -234,6 +234,8 @@ describe("M71: one black look, colour for meaning only", () => {
     ["chrome.css", parse(sheet("./chrome.css"))], ["homeShape.css", parse(sheet("./homeShape.css"))],
     // M86: Watch what changed and Label it's labels, held to the same rules.
     ["replay.css", parse(sheet("./replay.css"))], ["labels.css", parse(sheet("./labels.css"))],
+    // M143: the boxes the repos lab's effects draw in (Paper shaders, ShaderGradient, the 3D receipt), held to the same rules.
+    ["fx.css", parse(sheet("./fx.css"))],
     // M90: the character peeking out of the notch, held to the same rules.
     ["peekout.css", parse(sheet("./peekout.css"))],
     // M111: the character tucking into the notch, held to the same rules.

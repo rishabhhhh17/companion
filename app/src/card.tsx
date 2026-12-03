@@ -1,4 +1,6 @@
 import { Fragment, StrictMode, useCallback, useEffect, useId, useLayoutEffect, useReducer, useRef, useState, type CSSProperties, type ReactNode, type RefObject } from "react";
+import { DitherBg, MovingLight, ReceiptSlip } from "./fx/lazy.tsx";
+import { slipLines } from "./fx/slipLines.ts";
 import { TeamPart } from "./teamPanel.tsx";
 import { AskedList } from "./askedView.tsx";
 import { createRoot } from "react-dom/client";
@@ -524,7 +526,7 @@ function HistoryPanel({ items, reviews = [], saved = [], asked = [], caught = nu
       {/* Nothing yet: what will appear here, and one way to start (spec 2.4), never a lone grey sentence. */}
       {items.length === 0 && (
         <ListGroup label={S.recentTitle}>
-          <EmptyRow icon="undo" title={S.screens.historyEmptyTitle} line={S.screens.historyEmptyLine} example={{ colour: MEANING_COLOUR.proven, icon: "tick", ...S.screens.historyExample }}
+          <EmptyRow icon="undo" title={S.screens.historyEmptyTitle} line={S.screens.historyEmptyLine} backdrop={<DitherBg />} example={{ colour: MEANING_COLOUR.proven, icon: "tick", ...S.screens.historyExample }}
             action={onPractice ? { label: S.screens.startPractice, colour: "purple", onClick: onPractice } : onAsk ? { label: S.screens.askFirst, onClick: onAsk, colour: "blue" } : null} />
         </ListGroup>
       )}
@@ -3705,6 +3707,9 @@ export function Card() {
         const undoMain = () => <Button {...{ id: undoId }} kind="primary" onClick={() => { if (m.receipt) dispatch({ type: "ui.undoAsked", checkpoint: m.receipt.checkpoint }); }}><Icon name="undo" size={14} />{S.fix.undoWhatItDid}</Button>;
         return (
         <section className="panel receipt" data-landed={landed ? "" : undefined} onPointerEnter={() => { overReceipt.current = true; }} onPointerLeave={() => { overReceipt.current = false; }}>
+          {/* M143 (the founder's repos lab): a proven result shows its receipt as a real slip over slow moving light, both loaded
+              only now (a dynamic import), both still with Reduce Motion. Decoration only: the receipt's words follow as before. */}
+          {rcptVerdict?.proven && <div className="fx-proven" aria-hidden="true"><MovingLight tint="proven" /><ReceiptSlip lines={slipLines(S.product, project, m.task?.proof?.steps ?? [])} /></div>}
           {/* M45 and the overhaul spec 4.2: the result first, as the verdict says it, at verdict size. A tick only for a
               proven fix (VerdictLine draws only what verdict.ts said). */}
           {/* M69 (spec 3.4): the proven line says how it was proven, from the checks' own times ("Checked in a browser in 5

@@ -4,6 +4,7 @@
 // one (settingsSearch.ts). Every change goes to the shell through settingsStore.ts (settings_set), which checks it, keeps
 // it, applies it and tells every window. Every word is in strings.ts. Keyboard and VoiceOver reach everything: each row is
 // a named group, switches are role switch, choices a radio group with the arrows or a menu past three.
+import { MetalLogo } from "./fx/lazy.tsx";
 import { createContext, useContext, useEffect, useId, useLayoutEffect, useRef, useState, type KeyboardEvent as ReactKeyboardEvent, type ReactNode } from "react";
 import { HomeCharacter } from "./homeCharacter.tsx";
 import { Icon } from "./icons.tsx";
@@ -1316,8 +1317,8 @@ function AboutHead() {
   useEffect(() => { void invoke("update_status").then((v) => { const o = (v ?? {}) as { version?: string; commit?: string; channel?: string }; setInfo({ version: String(o.version ?? ""), commit: String(o.commit ?? ""), channel: String(o.channel ?? "") }); }).catch(() => {}); }, []);
   return (
     <Card className="set-about">
-      {/* M69 (spec 4): the character, slowly working, beside the version. */}
-      <span className="set-about-icon" aria-hidden="true"><HomeCharacter as="checking" /></span>
+      {/* M143 (the founder's repos lab): the mark in liquid chrome beside the version (loaded only when About opens). */}
+      <span className="set-about-icon set-about-mark" aria-hidden="true"><MetalLogo size={64} /></span>
       {/* M69 step 3: the name and version as one title, the channel under it when the shell says one. */}
       <span className="set-about-words"><b>{info.version ? `${S.product} ${info.version}` : S.product}</b>{info.commit && info.commit !== "unknown" && <span>{S.setRows.build(info.commit)}</span>}{info.channel && <span>{S.setRows.channel(info.channel)}</span>}</span>
     </Card>

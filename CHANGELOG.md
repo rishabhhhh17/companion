@@ -2,6 +2,14 @@
 
 What changed, in plain words. Newest first. Written so it can be posted while building in public.
 
+## Richer moments: 3 Dec 2026 (not released)
+
+- **A proven result shows its receipt as a real slip**, floating over slow moving light, with the checks that passed.
+- **The first run and About show the Squibby mark in liquid chrome.**
+- **Empty lists sit on a quiet pixel texture**, in the app's own greys.
+- **The notch's button is glass now.**
+- All of it loads only when shown, holds still with Reduce Motion, and the notch stays as fast as before.
+
 ## Plans fixes from the first real test: 3 Dec 2026
 
 - **Moving from Pro to Max no longer says "could not reach Dodo"** when Dodo took the change. Some bank payments take a while; Squibby now says so and that nothing is charged twice.

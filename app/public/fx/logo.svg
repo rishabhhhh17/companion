@@ -1,0 +1,79 @@
+<svg width="1000" height="1000" xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" viewBox="-135 -135 270 270"><style>.ray-body{fill:none;stroke-width:28;stroke-linecap:round}.ray-gloss{fill:none;stroke:#fff;stroke-opacity:.55;stroke-width:5;stroke-linecap:round}.face-hi{fill:#fff;opacity:.18}.face-smile{fill:none;stroke:#fff;stroke-width:7;stroke-linecap:round}</style><defs>
+      <linearGradient id="sq-g0" x1="0" y1="0" x2="1" y2="1">
+        <stop offset="0" style="stop-color:#8db4ff" />
+        <stop offset="1" style="stop-color:#2f6bff" />
+      </linearGradient>
+      <linearGradient id="sq-g1" x1="0" y1="0" x2="1" y2="1">
+        <stop offset="0" style="stop-color:#c3aeff" />
+        <stop offset="1" style="stop-color:#7a4dff" />
+      </linearGradient>
+      <linearGradient id="sq-g2" x1="0" y1="0" x2="1" y2="1">
+        <stop offset="0" style="stop-color:#ffb0c2" />
+        <stop offset="1" style="stop-color:#ff4f5e" />
+      </linearGradient>
+      <linearGradient id="sq-g3" x1="0" y1="0" x2="1" y2="1">
+        <stop offset="0" style="stop-color:#ffe89c" />
+        <stop offset="1" style="stop-color:#ffa51f" />
+      </linearGradient>
+      <linearGradient id="sq-g4" x1="0" y1="0" x2="1" y2="1">
+        <stop offset="0" style="stop-color:#9ff3c4" />
+        <stop offset="1" style="stop-color:#1fae68" />
+      </linearGradient>
+      <radialGradient id="sq-face" cx=".36" cy=".3" r=".8">
+        <stop offset="0" style="stop-color:#3c3c40" />
+        <stop offset="1" style="stop-color:#050506" />
+      </radialGradient>
+      <g id="sq-ray">
+        <path class="ray-body" d="M 10 -62 C 38 -78 68 -78 94 -60" />
+        <path class="ray-gloss" d="M 20 -70 C 42 -80 64 -80 82 -72" />
+      </g>
+      <g id="sq-face-g">
+        <circle r="40" fill="url(#sq-face)" />
+        <ellipse class="face-hi" cx="-13" cy="-17" rx="12" ry="7" />
+        <path class="face-smile" d="M-18 6 Q0 26 18 6" />
+      </g>
+      <symbol id="sq-mark" viewBox="-135 -135 270 270">
+        <use xlink:href="#sq-ray" stroke="url(#sq-g0)" />
+        <use xlink:href="#sq-ray" stroke="url(#sq-g1)" transform="rotate(51.43)" />
+        <use xlink:href="#sq-ray" stroke="url(#sq-g2)" transform="rotate(102.86)" />
+        <use xlink:href="#sq-ray" stroke="url(#sq-g3)" transform="rotate(154.29)" />
+        <use xlink:href="#sq-ray" stroke="url(#sq-g4)" transform="rotate(205.71)" />
+        <use xlink:href="#sq-ray" stroke="url(#sq-g0)" transform="rotate(257.14)" />
+        <use xlink:href="#sq-ray" stroke="url(#sq-g1)" transform="rotate(308.57)" />
+        <use xlink:href="#sq-face-g" />
+      </symbol>
+    <linearGradient id="sq-g0" x1="0" y1="0" x2="1" y2="1">
+        <stop offset="0" style="stop-color:#8db4ff" />
+        <stop offset="1" style="stop-color:#2f6bff" />
+      </linearGradient><linearGradient id="sq-g1" x1="0" y1="0" x2="1" y2="1">
+        <stop offset="0" style="stop-color:#c3aeff" />
+        <stop offset="1" style="stop-color:#7a4dff" />
+      </linearGradient><linearGradient id="sq-g2" x1="0" y1="0" x2="1" y2="1">
+        <stop offset="0" style="stop-color:#ffb0c2" />
+        <stop offset="1" style="stop-color:#ff4f5e" />
+      </linearGradient><linearGradient id="sq-g3" x1="0" y1="0" x2="1" y2="1">
+        <stop offset="0" style="stop-color:#ffe89c" />
+        <stop offset="1" style="stop-color:#ffa51f" />
+      </linearGradient><linearGradient id="sq-g4" x1="0" y1="0" x2="1" y2="1">
+        <stop offset="0" style="stop-color:#9ff3c4" />
+        <stop offset="1" style="stop-color:#1fae68" />
+      </linearGradient><radialGradient id="sq-face" cx=".36" cy=".3" r=".8">
+        <stop offset="0" style="stop-color:#3c3c40" />
+        <stop offset="1" style="stop-color:#050506" />
+      </radialGradient><g id="sq-ray">
+        <path class="ray-body" d="M 10 -62 C 38 -78 68 -78 94 -60" />
+        <path class="ray-gloss" d="M 20 -70 C 42 -80 64 -80 82 -72" />
+      </g><g id="sq-face-g">
+        <circle r="40" fill="url(#sq-face)" />
+        <ellipse class="face-hi" cx="-13" cy="-17" rx="12" ry="7" />
+        <path class="face-smile" d="M-18 6 Q0 26 18 6" />
+      </g></defs>
+        <use xlink:href="#sq-ray" stroke="url(#sq-g0)" />
+        <use xlink:href="#sq-ray" stroke="url(#sq-g1)" transform="rotate(51.43)" />
+        <use xlink:href="#sq-ray" stroke="url(#sq-g2)" transform="rotate(102.86)" />
+        <use xlink:href="#sq-ray" stroke="url(#sq-g3)" transform="rotate(154.29)" />
+        <use xlink:href="#sq-ray" stroke="url(#sq-g4)" transform="rotate(205.71)" />
+        <use xlink:href="#sq-ray" stroke="url(#sq-g0)" transform="rotate(257.14)" />
+        <use xlink:href="#sq-ray" stroke="url(#sq-g1)" transform="rotate(308.57)" />
+        <use xlink:href="#sq-face-g" />
+      </svg>
