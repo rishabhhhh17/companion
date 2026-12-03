@@ -12,6 +12,7 @@ import { IslandPanel } from "../src/islandPanel.tsx";
 import { islandJobs } from "../src/islandPanel.ts";
 import { initial, reduce, type Model } from "../src/model.ts";
 import { S } from "../src/strings.ts";
+import { hoverGreetingAt } from "../src/notchMinimal.ts";
 import { PROJECT, act, app, ev, press, renderPage, screen, settle } from "./render.tsx";
 import { _resetForTests, startSettings } from "../src/settingsStore.ts";
 import { COPY_BASE } from "../src/practice.ts";
@@ -23,14 +24,16 @@ const run = (events: Record<string, unknown>[], from: Model = initial()) => even
 const atRest = () => run([{ type: "auth.status", method: "api_key", source: "keychain" }, { type: "ui.folderShown", project: PROJECT }]);
 const goes = () => app.invoked("island_go").map((c) => c.args);
 const panelButtons = () => [...document.querySelectorAll(".island-panel button")].map((b) => (b.getAttribute("aria-label") ?? b.textContent ?? "").trim());
-const hello = (greet = "hey there") => S.m96.openChat(greet);
+// M142: the greeting says the time of day ("good evening"), read when the panel draws.
+const greetNow = (name = "") => hoverGreetingAt(name, undefined, Date.now());
+const hello = (greet = greetNow()) => S.m96.openChat(greet);
 const rowSays = () => document.querySelector(".nb-row")?.getAttribute("aria-label") ?? "";
 const waits = (words: string) => `${words}. ${S.m96.waits}`;
 
 describe("the hover panel's one action", () => {
   test("at rest with a project never checked: hey there, no line, Check my project, and the hello opens the small chat", async () => {
     await renderPage(<IslandPanel m={atRest()} line="" shown />);
-    expect(screen.getByRole("group", { name: "hey there." })).toBeTruthy();
+    expect(screen.getByRole("group", { name: `${greetNow()}.` })).toBeTruthy();
     expect(document.querySelector(".ip-line")).toBeNull();
     // Feel round 3 (19 Nov 2026), changed on purpose: the founder's HeyClicky reference (18 Nov 2026) puts a small round Open Home beside the pill.
     expect(panelButtons()).toEqual([hello(), S.m96.act.check, S.m93.openHome]);
@@ -58,12 +61,12 @@ describe("the hover panel's one action", () => {
     // The settings are read once per page: read them again with this answer.
     await act(async () => { _resetForTests(); startSettings(); });
     await settle();
-    expect(document.querySelector(".nb-greet")?.textContent).toBe("hey rishabh");
+    expect(document.querySelector(".nb-greet")?.textContent).toBe(greetNow("Rishabh"));
     expect(panelButtons()).not.toContain("Settings");
     // Feel round 3 (19 Nov 2026), changed on purpose: the founder's HeyClicky reference (18 Nov 2026) puts a small round Open Home beside the pill, as a round icon button after the pill, never in the head.
     expect(panelButtons().at(-1)).toBe(S.m93.openHome);
     expect(document.querySelector(".nb-hi")?.textContent ?? "").not.toContain(S.m93.openHome);
-    await press(hello("hey rishabh"));
+    await press(hello(greetNow("Rishabh")));
     expect(goes()).toEqual([]);
     expect(app.invoked("island_chat").length).toBe(1);
   });

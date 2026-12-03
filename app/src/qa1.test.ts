@@ -245,6 +245,8 @@ describe("QA1 review: the news headline's cover under it", () => {
     const after = css.split("\n").filter((l) => l.includes("button.nb-hi::after"));
     expect(after.length).toBe(1);
     expect(after[0]).toContain(".nb-row[data-news]:has(> .nb-hint)");
-    expect(css).toMatch(/\.nb-row\[data-news\] :is\(button\.nb-pill, button\.nb-open\) \{ position: relative; z-index: 1; \}/);
+    // M142: Open Home is a corner icon now (absolute), so only the pill takes position: relative; both stay above the cover.
+    expect(css).toContain(".nb-row[data-news] button.nb-pill { position: relative; z-index: 1; }");
+    expect(css).toContain(".nb-row[data-news] button.nb-open { z-index: 1; }");
   });
 });

@@ -177,7 +177,9 @@ describe("every enter has an exit", () => {
     const shown = ruleFor(".island-panel[data-shown]")[0].decl.find(([k]) => k === "transition")![1];
     expect(hidden).toContain("opacity var(--dur-exit-menu) linear");
     expect(hidden).toContain("scale var(--dur-exit-menu) var(--ease-exit)");
-    expect(shown).toContain("opacity var(--dur-2) var(--ease-out)");
+    // M142: in on --dur-1 (120 ms, it lagged), still slower than its exit (--dur-exit-menu, 100 ms).
+    expect(shown).toContain("opacity var(--dur-1) var(--ease-out)");
+    expect(tokenMs("--dur-exit-menu")).toBeLessThan(tokenMs("--dur-1"));
   });
   test("the parts keep what leaves in the page until its exit has played (ui/parts.tsx)", () => {
     const tsx = read("./parts.tsx");

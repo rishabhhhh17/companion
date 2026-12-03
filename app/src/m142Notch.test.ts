@@ -1,0 +1,70 @@
+// M142, the notch hover made fast, glass and about the project (docs/milestones/M142-notch-hover.md). The founder, 3 Dec
+// 2026: "It just should be some greeting and the CTA should be in the middle", and "when I'm in a project and it's working,
+// then when I hover over it, something relevant to the project should come".
+import { describe, expect, test } from "bun:test";
+import { readFileSync } from "node:fs";
+import { initial, type Model } from "./model.ts";
+import { hoverGreetingAt, hoverJob, hoverProjectHint } from "./notchMinimal.ts";
+import { S } from "./strings.ts";
+
+const P = "/Users/me/ledgerline";
+const m = (o: Partial<Model> = {}): Model => ({ ...initial(), runnerUp: true, connected: "api_key", folder: P, ...o });
+const at = (h: number) => new Date(2026, 11, 3, h, 5).getTime();
+const css = readFileSync(new URL("./ui/notch.css", import.meta.url), "utf8");
+
+describe("M142: the greeting says the time of day", () => {
+  test("morning, afternoon and evening, with the typed first name in lowercase, or alone", () => {
+    expect(hoverGreetingAt("Rishabh", undefined, at(9))).toBe("good morning, rishabh");
+    expect(hoverGreetingAt("Rishabh", undefined, at(14))).toBe("good afternoon, rishabh");
+    expect(hoverGreetingAt("Rishabh", undefined, at(20))).toBe("good evening, rishabh");
+    expect(hoverGreetingAt("", undefined, at(2))).toBe("good evening");
+  });
+  test("the person's own greeting (notch.greet) still wins", () => {
+    expect(hoverGreetingAt("Rishabh", "Yo", at(9))).toBe("yo");
+  });
+});
+
+describe("M142: a task at work says what it is doing in which project", () => {
+  test("the step word and the project, then the task's own words", () => {
+    const busy = m({ character: "working", task: { id: "t1", project: P, prompt: "Make the signup button work", lines: [], files: [] } as unknown as Model["task"] });
+    expect(hoverJob(busy, "Make the signup button work")).toEqual({ head: "Finding in ledgerline", hint: "Make the signup button work" });
+    const checking = { ...busy, character: "checking" as const };
+    expect(hoverJob(checking, "Make the signup button work").head).toBe("Checking in ledgerline");
+  });
+  test("a step of a plan says which step", () => {
+    const busy = m({ character: "working", drive: { index: 1, total: 4, title: "Add the pricing page", status: "running" } as unknown as Model["drive"], task: { id: "t1", project: P, prompt: "x", lines: [], files: [] } as unknown as Model["task"] });
+    expect(hoverJob(busy, "Add the pricing page").hint).toBe("Step 2 of 4: Add the pricing page");
+  });
+});
+
+describe("M142: with nothing new, the line under the greeting is about the project", () => {
+  test("the project's own status line, or the key for being stuck with no project", () => {
+    expect(hoverProjectHint(m(), Date.now())).toBe(S.home.notchNotChecked("ledgerline"));
+    expect(hoverProjectHint(m({ folder: null }), Date.now())).toBeNull();
+  });
+});
+
+describe("M142: the one button sits in the middle", () => {
+  test("the pill spans the panel and is centred; Open Home is a small corner icon, never beside the pill", () => {
+    expect(css).toMatch(/\.island-panel\[data-layout\] button\.nb-pill \{ grid-column: 1 \/ -1; grid-row: 3; justify-self: center;/);
+    expect(css).toMatch(/\.island-panel\[data-layout\] button\.nb-open \{ position: absolute; top: 6px; right: 8px;/);
+  });
+});
+
+describe("M142: the hover panel is glass from its first frame", () => {
+  test("the shell lays its glass under the panel in the same step as the panel's frame, made once at launch, gone at once on a close", () => {
+    const main = readFileSync(new URL("../src-tauri/src/main.rs", import.meta.url), "utf8");
+    const fx = readFileSync(new URL("../src-tauri/src/shell_traypop.rs", import.meta.url), "utf8");
+    expect(main).toContain("island_glass_make(mtm, &island);");
+    expect(main).toMatch(/island_glass_sync\(mode, kind, \(f\[2\], f\[3\]\)\);\n    if moved \{ log\("island_placed"/);
+    expect(fx).toContain('if !on { v.setHidden(true); v.setAlphaValue(0.0); return; }');
+    expect(fx).toContain("accessibilityDisplayShouldReduceTransparency()");
+    expect(fx).toContain('setting_now("look.material") != json!("classic")');
+  });
+  test("the page lets it show under the notch's own black only while the shell says it is there", () => {
+    const tsx = readFileSync(new URL("./island.tsx", import.meta.url), "utf8");
+    expect(tsx).toContain('listen("island-glass"');
+    expect(tsx).toContain('data-glass={glass ? "" : undefined}');
+    expect(css).toContain('.island[data-glass]:is([data-mode="peek"], [data-mode="wingsPeek"]) .island-shape { background: linear-gradient(to bottom, var(--notch) 0, var(--notch) var(--row), transparent');
+  });
+});

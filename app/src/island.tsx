@@ -161,16 +161,20 @@ function Island() {
   // M66: Home's own shape grows out of the notch under this one; once it has, this one stops drawing (homeShape.css, a short
   // delay so the two never leave a gap), and it draws again when Home has folded back into it.
   const [homeUp, setHomeUp] = useState(false);
+  // M142: the shell put its glass under the open panel (shell_traypop.rs island_glass_sync): the black below the notch
+  // gives way to it.
+  const [glass, setGlass] = useState(false);
   useEffect(() => watchReducedMotion(setReduced), []);
   useEffect(() => {
     void invoke("island_state").then((v) => { const s = shapeFrom(v); if (s) setShape(s); setUpdate(readyVersion((v as { update?: unknown } | null)?.update ?? null)); setUnseen(Math.max(0, Math.min(99, Number((v as { unseen?: unknown } | null)?.unseen) || 0))); setReview((v as { review?: unknown } | null)?.review === true); setReviewKey((v as { reviewKey?: unknown } | null)?.reviewKey === true); setHomeUp((v as { home?: unknown } | null)?.home === true); }).catch(() => {});
     const offHome = listen("home-state", (e) => setHomeUp((e.payload as { shown?: unknown } | null)?.shown === true));
     const off = listen("island-mode", (e) => { const s = shapeFrom(e.payload); if (s) setShape(s); });
+    const offGlass = listen("island-glass", (e) => setGlass((e.payload as { on?: unknown } | null)?.on === true));
     const offUp = listen("update-ready", (e) => setUpdate(readyVersion(e.payload)));
     // M34: results finished while Home was closed, counted until Home opens. M46: said on the hover panel only.
     const offSeen = listen("unseen", (e) => setUnseen(Math.max(0, Math.min(99, Number((e.payload as { n?: unknown } | null)?.n) || 0))));
     const offReview = listen("review-ready", (e) => { const p = e.payload as { on?: unknown; key?: unknown } | null; setReview(p?.on === true); setReviewKey(p?.on === true && p?.key === true); });
-    return () => { off.then((f) => f()); offUp.then((f) => f()); offSeen.then((f) => f()); offReview.then((f) => f()); offHome.then((f) => f()); };
+    return () => { off.then((f) => f()); offGlass.then((f) => f()); offUp.then((f) => f()); offSeen.then((f) => f()); offReview.then((f) => f()); offHome.then((f) => f()); };
   }, []);
   // With Show the working group on the island (groups.islandName, usual on), the line starts with the name of the group at work.
   const drop = useDrop();
@@ -432,7 +436,7 @@ function Island() {
   // M111: Flowflow dragged over the notch makes it grow the pointer's row to say it will take it, with a soft glow.
   const nameSet = useSetting("character.name");
   return (
-    <main className={`island ${shape.kind}`} data-mode={shape.mode} data-tuck={tucking ?? undefined} data-home={homeUp ? "" : undefined} data-drop={drop.s.hover ? "over" : undefined} data-take={take ? "" : undefined} data-said={said ? "" : undefined} data-step={st && shape.wing > WING_USUAL ? "" : undefined} data-style="instrument" style={vars}>
+    <main className={`island ${shape.kind}`} data-mode={shape.mode} data-tuck={tucking ?? undefined} data-home={homeUp ? "" : undefined} data-glass={glass ? "" : undefined} data-drop={drop.s.hover ? "over" : undefined} data-take={take ? "" : undefined} data-said={said ? "" : undefined} data-step={st && shape.wing > WING_USUAL ? "" : undefined} data-style="instrument" style={vars}>
       <span className="island-shape" ref={box}>
         {/* The notch's own row: a click opens Home, as always. The wings are drawn in it while something happens. */}
         <button className="island-hit" type="button" aria-label={islandName(line)} title={unseen > 0 ? S.panel.unseen(unseen) : undefined} onClick={tap}>

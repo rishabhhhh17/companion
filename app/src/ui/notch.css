@@ -102,8 +102,8 @@
    Pointing grows a small panel, not a strip: the headline centred (15, bold), one quiet hint line under it, and a row with
    the lavender pill on the left and a small round Open Home on the right. 12 points in from the sides. Same words, same
    colours. */
-.island-panel[data-layout] > .nb-row { display: grid; grid-template-columns: minmax(0, 1fr) auto; grid-template-rows: auto auto 1fr; align-items: center; row-gap: 2px; column-gap: var(--space-2); height: 100%; }
-.island-panel[data-layout] button.nb-hi { grid-column: 1 / -1; justify-content: center; justify-self: center; max-width: 100%; }
+.island-panel[data-layout] > .nb-row { display: grid; grid-template-columns: minmax(0, 1fr); grid-template-rows: auto auto 1fr; align-items: center; row-gap: 2px; column-gap: var(--space-2); height: 100%; }
+.island-panel[data-layout] button.nb-hi { grid-column: 1 / -1; justify-content: center; justify-self: center; max-width: calc(100% - 56px); }
 .island-panel[data-layout] .nb-greet { font: 600 15px / 20px var(--font); letter-spacing: -.012em; color: var(--notch-ink); text-align: center; }
 .island-panel[data-layout] .nb-greet:not([data-news]) { color: var(--notch-ink); }
 .island-panel[data-layout] .nb-hint { grid-column: 1 / -1; margin: 0; overflow: hidden; color: var(--notch-fg-2); font: 400 12px / 16px var(--font); text-align: center; white-space: nowrap; text-overflow: ellipsis; }
@@ -114,9 +114,12 @@
    pill and Open Home always sit above it, so it can never take a press meant for them at any size or text size. */
 .island-panel[data-layout] > .nb-row[data-news]:has(> .nb-hint) button.nb-hi::after { content: ""; position: absolute; left: 0; right: 0; top: 100%; height: calc(16px + 2px); }
 .island-panel[data-layout] > .nb-row[data-news] .nb-hint { pointer-events: none; }
-.island-panel[data-layout] > .nb-row[data-news] :is(button.nb-pill, button.nb-open) { position: relative; z-index: 1; }
-.island-panel[data-layout] button.nb-pill { grid-column: 1; grid-row: 3; justify-self: start; align-self: end; margin-left: 0; }
-.island-panel[data-layout] button.nb-open { grid-column: 2; grid-row: 3; align-self: end; display: grid; place-items: center; width: 28px; height: 28px; border-radius: 50%; background: var(--chat-icon-bg); color: var(--chat-icon-fg); cursor: default; transition: background-color var(--dur-hover) var(--ease-out), color var(--dur-hover) var(--ease-out), transform var(--dur-release) var(--ease-out); }
+.island-panel[data-layout] > .nb-row[data-news] button.nb-pill { position: relative; z-index: 1; }
+.island-panel[data-layout] > .nb-row[data-news] button.nb-open { z-index: 1; }
+/* M142 (the founder, 3 Dec 2026: "some greeting and the CTA should be in the middle"): the one pill sits centred under the
+   greeting and its line; Open Home is a small quiet icon in the top right corner, never beside the pill. */
+.island-panel[data-layout] button.nb-pill { grid-column: 1 / -1; grid-row: 3; justify-self: center; align-self: end; margin-left: 0; }
+.island-panel[data-layout] button.nb-open { position: absolute; top: 6px; right: 8px; display: grid; place-items: center; width: 22px; height: 22px; border-radius: 50%; background: var(--chat-icon-bg); color: var(--chat-icon-fg); cursor: default; transition: background-color var(--dur-hover) var(--ease-out), color var(--dur-hover) var(--ease-out), transform var(--dur-release) var(--ease-out); }
 .island-panel[data-layout] button.nb-open:hover { background: var(--chat-send); color: var(--chat-fg); }
 .island-panel[data-layout] button.nb-open:active { transform: scale(var(--press)); transition-duration: var(--dur-press); }
 /* A review's news leads with its mark (feel round 3): a small green tick when it passed, a red cross when not, as the
@@ -207,3 +210,8 @@
 .island-panel .ta-card button.ta-intool:hover { color: var(--notch-ink); background: var(--chat-icon-bg); }
 .island-panel .ta-card button.ta-intool:focus-visible { outline: 2px solid var(--notch-ink); outline-offset: -2px; }
 .island-panel .ta-more { color: var(--notch-note); font-size: var(--t-caption); text-align: center; }
+
+/* ---------- M142: the hover panel in glass (the founder, 3 Dec 2026: "it does not start with the liquid glass effect") ----------
+   The shell lays its glass under the open panel (shell_traypop.rs island_glass_sync) and says so (data-glass). The notch's own
+   black stays at the top, where the camera housing is, and melts into the glass below it, as glass Home does (--mat-top). */
+.island[data-glass]:is([data-mode="peek"], [data-mode="wingsPeek"]) .island-shape { background: linear-gradient(to bottom, var(--notch) 0, var(--notch) var(--row), transparent calc(var(--row) + 26px)); }

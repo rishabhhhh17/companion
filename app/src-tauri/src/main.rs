@@ -592,6 +592,8 @@ fn place_island(mtm: MainThreadMarker, follow_mouse: bool, reason: &str) {
             std::thread::spawn(move || { std::thread::sleep(Duration::from_millis(ms)); let _ = a.run_on_main_thread(move || if ISLAND_GEN.load(Ordering::SeqCst) == gen { set_island_frame(f, ph) }); });
         },
     }
+    // M142: the panel's glass, in the same step as its frame (growing is at once, so the glass has its room at once).
+    island_glass_sync(mode, kind, (f[2], f[3]));
     if moved { log("island_placed", json!({ "reason": reason, "how": how, "screen": d.id, "kind": kind.word(), "frame": f })); }
     // M90: the peek beside it follows (its place, and hidden while the island's panel or Home is out).
     peekout_apply("island");
@@ -1691,6 +1693,7 @@ fn main() {
             island.setBackgroundColor(Some(&NSColor::clearColor()));
             island.setLevel(island::LEVEL);
             add_hover_tracking(mtm, &island);
+            island_glass_make(mtm, &island);
             ISLAND.with(|i| *i.borrow_mut() = Some(island));
             // M90: borderless and non activating like the island (never key), see through, at the island's level, and
             // letting every click through until the pointer is on Flowflow's head (peekout_pointer_moved).

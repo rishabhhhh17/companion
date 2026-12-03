@@ -17,7 +17,7 @@
 // words VoiceOver hears and the pill's tooltip, never drawn as a row. Clicking the face or the greeting opens the small
 // chat (notchChat.ts).
 import type { Model } from "./model.ts";
-import { homeStatus, undoCan } from "./homeHero.ts";
+import { homeStatus, jobStep, notchStatusLine, undoCan } from "./homeHero.ts";
 import { factColour, QUICK_LOOK, QUICK_TOOL } from "./notchQuick.ts";
 import { MEANING_COLOUR, type Colour, type FactKind } from "./meaning.ts";
 import type { ToolId } from "./groups.ts";
@@ -41,6 +41,38 @@ export const hoverGreeting = (typed: unknown, greet?: string): string => {
   const n = firstName(typed);
   return n ? S.m96.hey(n.toLocaleLowerCase()) : S.m96.heyThere;
 };
+
+/** M142 (the founder, 3 Dec 2026: "it just should be some greeting"): the greeting by the time of day, lowercase as the
+ *  notch says everything: "good evening, rishabh", or "good evening" with no name typed. The person's own greeting
+ *  (notch.greet) still wins. Morning until noon, afternoon until six, evening after (also at night). */
+export const hoverGreetingAt = (typed: unknown, greet: string | undefined, now: number): string => {
+  const g = (greet ?? "").trim().toLowerCase();
+  if (g) return g;
+  const h = new Date(now).getHours();
+  const part = h >= 5 && h < 12 ? "morning" : h >= 12 && h < 18 ? "afternoon" : "evening";
+  const n = firstName(typed);
+  return S.m142.greet(part, n ? n.toLocaleLowerCase() : "");
+};
+
+/** M142 (the founder: "when I'm in a project and it's working, then when I hover over it, something relevant to the
+ *  project should come"): a task at work says its step and its project ("Fixing in ledgerline"), and under it the task's
+ *  own words, or which step of a plan it is on. */
+export function hoverJob(m: Model, title: string): { head: string; hint: string } {
+  const step = S.home.steps[jobStep(m).step] ?? S.home.steps[0];
+  const name = nameOf(projectOf(m));
+  const d = m.drive;
+  const hint = d && d.total > 1 ? S.m142.planStep(d.index + 1, d.total, d.title || title) : title;
+  return { head: name ? S.m142.jobIn(step, name) : step, hint };
+}
+
+/** M142: with nothing new to say, the line under the greeting is the project's own status ("ledgerline works, checked 10
+ *  min ago"), the same words Home's notch line uses (homeHero.ts notchStatusLine). Null with no project (the key for being
+ *  stuck stands instead). */
+export function hoverProjectHint(m: Model, now: number): string | null {
+  const project = projectOf(m);
+  if (!nameOf(project)) return null;
+  return notchStatusLine(homeStatus(m, project, now), project);
+}
 
 /** Feel round 2 (19 Nov 2026): the row led with "hey there" even when there was news, so a finished review peeked as a
  *  greeting and the person had to open Home to learn what happened. With news (the one short line, or a review's own

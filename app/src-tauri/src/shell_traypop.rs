@@ -15,6 +15,46 @@
 thread_local! {
     static TRAYPOP: RefCell<Option<Retained<NSPanel>>> = const { RefCell::new(None) };
     static HOME_FX: RefCell<Option<Retained<NSView>>> = const { RefCell::new(None) };
+    /// M142: the glass under the notch's hover panel, made once at launch, hidden at rest.
+    static ISLAND_FX: RefCell<Option<Retained<NSView>>> = const { RefCell::new(None) };
+}
+/// M142: whether the notch's panel is glass now (told to its page, which then lets the glass show below the notch's black).
+static ISLAND_FX_ON: AtomicBool = AtomicBool::new(false);
+
+/// M142 (the founder, 3 Dec 2026: "it does not start with the liquid glass effect"): the glass under the notch's hover
+/// panel. Made once at launch under the island's page, hidden. Main thread.
+fn island_glass_make(mtm: MainThreadMarker, island: &NSPanel) {
+    let Some(content) = island.contentView() else { return };
+    let v = glass_view(mtm, content.bounds(), island::OPEN_R, true);
+    v.setHidden(true);
+    v.setAlphaValue(0.0);
+    put_glass_under(&content, &v);
+    ISLAND_FX.with(|f| *f.borrow_mut() = Some(v));
+}
+
+/// M142: the panel's glass for the island's mode now. Shown under the whole open panel (its two bottom corners rounded as
+/// the island's), at once with the frame, while the panel is out, the material is glass and the Mac does not ask for
+/// less transparency; gone at once otherwise (a close starts its tuck with no glass behind it). Main thread.
+fn island_glass_sync(mode: island::Mode, kind: island::Kind, size: (f64, f64)) {
+    use objc2_app_kit::NSWorkspace;
+    let out = matches!(mode, island::Mode::Peek | island::Mode::WingsPeek);
+    let clear = !NSWorkspace::sharedWorkspace().accessibilityDisplayShouldReduceTransparency();
+    let on = out && clear && setting_now("look.material") != json!("classic");
+    let was = ISLAND_FX_ON.swap(on, Ordering::SeqCst);
+    if was != on { if let Some(app) = APP.get() { let _ = app.emit_to("island", "island-glass", json!({ "on": on })); } }
+    ISLAND_FX.with(|f| {
+        let Some(v) = f.borrow().as_ref().cloned() else { return };
+        if !on { v.setHidden(true); v.setAlphaValue(0.0); return; }
+        v.setFrame(NSRect::new(NSPoint::new(0.0, 0.0), NSSize::new(size.0, size.1)));
+        unsafe {
+            let layer: *mut objc2::runtime::AnyObject = objc2::msg_send![&*v, layer];
+            if !layer.is_null() { let _: () = objc2::msg_send![layer, setCornerRadius: island::island_corner(mode, kind)]; }
+        }
+        // At once, in the same step as the frame: the shell never animates (motion.test.ts); the page's own fade of the words
+        // (style.css .island-panel[data-shown]) is the motion.
+        v.setAlphaValue(1.0);
+        v.setHidden(false);
+    });
 }
 static TRAYPOP_OPEN: AtomicBool = AtomicBool::new(false);
 /// Each open, so a late close or a late fade never acts on a newer open.

@@ -24,7 +24,7 @@ import { invoke } from "./tauri.ts";
 import { useSetting } from "./settingsStore.ts";
 import { homeStatus, notchStatusLine } from "./homeHero.ts";
 import { panelLayout } from "./notchQuick.ts";
-import { hoverAction, hoverGreeting, hoverHeadline, hoverHint, hoverLine, hoverPill, rowPressOpens } from "./notchMinimal.ts";
+import { hoverAction, hoverGreetingAt, hoverHeadline, hoverHint, hoverJob, hoverLine, hoverPill, hoverProjectHint, rowPressOpens } from "./notchMinimal.ts";
 import { useGroups } from "./groups.ts";
 import { Button } from "./ui/parts.tsx";
 import { Icon } from "./icons.tsx";
@@ -61,7 +61,8 @@ export const IslandPanel = forwardRef<HTMLDivElement, Props>(function IslandPane
   // Open Home (Stop still shows while a job works).
   const showButtons = useSetting("panel.showButtons") !== false;
   // M93 (the founder: "Hey Rishabh"): the first word of the typed name, or Hey there. Never the Mac account's name (F28).
-  const greet = hoverGreeting(useSetting("you.name"), (useSetting("notch.greet") as string) || undefined);
+  // M142: by the time of day ("good evening, rishabh"), read when the panel draws.
+  const greet = hoverGreetingAt(useSetting("you.name"), (useSetting("notch.greet") as string) || undefined, Date.now());
   const groups = useGroups();
   const compact = useSetting("panel.size") === "compact";
   const jobs = showWork || brief ? islandJobs(m) : [];
@@ -110,10 +111,16 @@ export const IslandPanel = forwardRef<HTMLDivElement, Props>(function IslandPane
   const full = layout === "quick" || layout === "job";
   const hline = hoverLine(m, now, { note, noteKind: note ? lineKind : null, job: view.kind === "job" ? view.job.title : null, reviewKey, unseen });
   // Feel round 2: the row says the news when there is some, the greeting only when there is none (notchMinimal.ts).
-  const head = hoverHeadline(m, greet, hline, now);
+  // M142 (the founder: "something relevant to the project should come"): a task at work leads with its step and project
+  // ("Fixing in ledgerline") and its own words under it; with nothing new, the line under the greeting is the project's
+  // own status, and the key for being stuck only with no project.
+  const job = view.kind === "job" ? hoverJob(m, view.job.title) : null;
+  const head = job ? { words: job.head, news: true } : hoverHeadline(m, greet, hline, now);
   // The key as its caps ("⌃⌥⌘F"), short enough for one quiet line.
   const stuckKey = keycaps(keysNow().using.problem).join("");
-  const hint = hoverHint(head, hline?.words ?? null, stuckKey ? `${S.look.barKey.before} ${stuckKey} ${S.look.barKey.after}` : "", (useSetting("notch.hint") as string) || undefined);
+  const ownHint = (useSetting("notch.hint") as string) || undefined;
+  const projectHint = !head.news && !ownHint ? hoverProjectHint(m, Date.now()) : null;
+  const hint = job ? job.hint : projectHint ?? hoverHint(head, hline?.words ?? null, stuckKey ? `${S.look.barKey.before} ${stuckKey} ${S.look.barKey.after}` : "", ownHint);
   const notchPill = useSetting("notch.pill") as string;
   const action = hoverAction(m, now, { layout: layout === "job" ? "job" : "quick", on: groups.on, buttons: showButtons }, notchPill ? { label: notchPill } : undefined);
   const stopSay = `${S.stop}. ${keyHint("stop", S.look.stopKeys)}`;

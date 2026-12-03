@@ -29,8 +29,11 @@ describe("one glance in every state", () => {
     const panel = document.querySelector(".island-panel")!;
     expect(panel.children.length).toBe(1);
     // Changed on purpose (feel round 2, 19 Nov 2026): with news, the row says the news; the greeting only when there is none.
-    if (line) expect(panel.querySelector(".nb-greet")?.textContent).toBe(line);
-    else expect(panel.querySelector(".nb-greet")?.textContent).toMatch(/^hey /);
+    // M142: a job at work leads with its step and project, its own words under it; with nothing new, the greeting by the
+    // time of day.
+    if (name === "a job runs") { expect(panel.querySelector(".nb-greet")?.textContent).toMatch(/^(Finding|Fixing|Checking|Proven) in /); expect(panel.querySelector(".nb-hint")?.textContent).toBe(line!); }
+    else if (line) expect(panel.querySelector(".nb-greet")?.textContent).toBe(line);
+    else expect(panel.querySelector(".nb-greet")?.textContent).toMatch(/^good (morning|afternoon|evening)/);
     expect(panel.querySelectorAll(".ip-line").length).toBe(0);
     if (line) expect(panel.querySelector(".nb-row")?.getAttribute("aria-label")).toContain(line);
     expect(panel.querySelectorAll(".nb-pill").length).toBe(1);

@@ -4632,6 +4632,12 @@ export const S = {
   },
   // M96: the notch HeyClicky style: small, then it opens out (docs/milestones/M96-heyclicky-notch.md). Lowercase hello, one
   // glowing pill with the action's own words, and a small chat that opens out of the notch.
+  // M142, the notch hover (the founder, 3 Dec 2026): the greeting by the time of day, and a task at work by its step and project.
+  m142: {
+    greet: (part: "morning" | "afternoon" | "evening", name: string) => (name ? `good ${part}, ${name}` : `good ${part}`),
+    jobIn: (step: string, project: string) => `${step} in ${project}`,
+    planStep: (n: number, total: number, title: string) => `Step ${n} of ${total}: ${title}`,
+  },
   m96: {
     hey: (name: string) => `hey ${name}`,
     heyThere: "hey there",
