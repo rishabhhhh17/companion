@@ -134,6 +134,28 @@ export function HomeStage({ stage, children }: { stage: Stage; children: ReactNo
     "--t-top-l": tt(t.topL), "--t-top-r": tt(t.topR), "--t-join-l": tt(t.joinL), "--t-join-r": tt(t.joinR), "--t-content": t.content, "--o-content": String(t.contentOpacity),
     "--clip-x": `${Math.round(((clip?.x ?? 0) + nudge) * 100) / 100}px`, "--clip-b": `${Math.round(((clip?.b ?? 0) + nudge + (phase === "open" ? grow : 0)) * 100) / 100}px`,
   } : {}) as CSSProperties;
+  // M142 (the founder's screenshot, 3 Dec 2026: the cards wider than the glass behind them): once open, the page tells the
+  // shell where it really drew Home's body (its frame, in window points), and macOS's glass is laid exactly there
+  // (shell_traypop.rs home_glass_sync), so the glass and the content can never be two widths again.
+  const frame = useRef<HTMLDivElement>(null);
+  useLayoutEffect(() => {
+    const el = frame.current;
+    if (!el || phase !== "open") return;
+    let sent = "";
+    const tell = () => {
+      const r = el.getBoundingClientRect();
+      const key = [r.left, r.top, r.width, r.height].map((n) => Math.round(n)).join(",");
+      if (key === sent || r.width < 2 || r.height < 2) return;
+      sent = key;
+      void invoke("home_body", { x: r.left, y: r.top, w: r.width, h: r.height }).catch(() => {});
+    };
+    tell();
+    const ro = typeof ResizeObserver === "function" ? new ResizeObserver(tell) : null;
+    ro?.observe(el);
+    // The frame's place also moves with its height spring; a last look once that has settled.
+    const late = window.setTimeout(tell, RESIZE_MS + 40);
+    return () => { ro?.disconnect(); window.clearTimeout(late); };
+  }, [phase, g, bodyH]);
   // The body's height piece ends last on open and on close: its transitionend is the motion's end.
   const onEnd = (e: TransitionEvent) => {
     if (e.target !== e.currentTarget || e.propertyName !== "transform") return;
@@ -149,7 +171,7 @@ export function HomeStage({ stage, children }: { stage: Stage; children: ReactNo
         <span className="hs-mid-y" onTransitionEnd={onEnd}><i className="hs-mid" /></span>
         <span className="hs-foot-y"><i className="hs-strip" /><i className="hs-corner l" /><i className="hs-corner r" /></span>
       </div>}
-      <div className="home-frame" inert={phase === "closed" || phase === "closing" ? true : undefined}>{children}</div>
+      <div className="home-frame" ref={frame} inert={phase === "closed" || phase === "closing" ? true : undefined}>{children}</div>
     </div>
   );
 }

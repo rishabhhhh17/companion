@@ -26,6 +26,12 @@ static ISLAND_FX_ON: AtomicBool = AtomicBool::new(false);
 fn island_glass_make(mtm: MainThreadMarker, island: &NSPanel) {
     let Some(content) = island.contentView() else { return };
     let v = glass_view(mtm, content.bounds(), island::OPEN_R, true);
+    // M142 (the founder: the panel's glass "looks so bad", washed out grey): the notch's glass is darker than the menu bar's,
+    // so it reads as the notch's own black turned to glass and its words keep their contrast over any wallpaper.
+    if liquid_glass_here() {
+        let tint = NSColor::colorWithSRGBRed_green_blue_alpha(0.02, 0.02, 0.03, ISLAND_TINT);
+        unsafe { let _: () = objc2::msg_send![&*v, setTintColor: &*tint]; }
+    }
     v.setHidden(true);
     v.setAlphaValue(0.0);
     put_glass_under(&content, &v);
@@ -73,6 +79,8 @@ const HOME_FX_AFTER_MS: u64 = 300;
 /// M142 (the founder's screenshot, 3 Dec 2026: Home with no blur at all): a show is waiting. Home's content height changes
 /// many times while it opens, and each change used to start the wait again, so the blur could never arrive. One wait per open.
 static HOME_FX_PENDING: AtomicBool = AtomicBool::new(false);
+/// M142: where Home's page says it drew its body (window points, top left), from main.rs home_body. Cleared when Home goes.
+static HOME_BODY_PAGE: Mutex<Option<[f64; 4]>> = Mutex::new(None);
 
 fn fr(f: NSRect) -> traypop::Frame { traypop::Frame { x: f.origin.x, y: f.origin.y, w: f.size.width, h: f.size.height } }
 fn ns(f: traypop::Frame) -> NSRect { NSRect::new(NSPoint::new(f.x, f.y), NSSize::new(f.w, f.h)) }
@@ -114,6 +122,8 @@ fn glass_view(mtm: MainThreadMarker, frame: NSRect, radius: f64, bottom_only: bo
 
 /// How dark the Liquid Glass's own tint is (0 clear, 1 solid): enough for white words over a bright wallpaper.
 const LIQUID_TINT: f64 = 0.38;
+/// M142: the notch panel's glass tint, deeper than the menu bar's (LIQUID_TINT).
+const ISLAND_TINT: f64 = 0.66;
 /// Whether this Mac has Liquid Glass (the class exists from macOS 26). Looked up by name, so an older Mac never touches it.
 fn liquid_glass_here() -> bool { objc2::runtime::AnyClass::get(c"NSGlassEffectView").is_some() }
 
@@ -261,14 +271,20 @@ fn home_glass_sync() {
     let hide = || {
         HOME_FX_GEN.fetch_add(1, Ordering::SeqCst);
         HOME_FX_PENDING.store(false, Ordering::SeqCst);
+        *HOME_BODY_PAGE.lock().unwrap_or_else(|e| e.into_inner()) = None;
         HOME_FX.with(|f| if let Some(v) = f.borrow().as_ref() { v.setHidden(true); v.setAlphaValue(0.0); });
     };
     let Some(body) = body.filter(|_| glass && shown) else { hide(); return };
     let ph = screens_now(mtm).first().map(|s| s.frame[3]).unwrap_or(0.0);
     let Some(fresh) = with_panels(|_, c| {
         let win = from_appkit(c.frame(), ph);
-        // The body in the window's own points (AppKit: from the bottom left).
-        let local = NSRect::new(NSPoint::new(body[0] - win[0], win[3] - (body[1] - win[1]) - body[3]), NSSize::new(body[2], body[3]));
+        // The body in the window's own points (AppKit: from the bottom left). M142: where the page says it drew the body, once it
+        // has said so (the glass then always sits under the content); the shape's own rect until then.
+        let page = *HOME_BODY_PAGE.lock().unwrap_or_else(|e| e.into_inner());
+        let local = match page {
+            Some(r) => NSRect::new(NSPoint::new(r[0], win[3] - r[1] - r[3]), NSSize::new(r[2], r[3])),
+            None => NSRect::new(NSPoint::new(body[0] - win[0], win[3] - (body[1] - win[1]) - body[3]), NSSize::new(body[2], body[3])),
+        };
         let content = c.contentView()?;
         Some(HOME_FX.with(|f| {
             let mut f = f.borrow_mut();

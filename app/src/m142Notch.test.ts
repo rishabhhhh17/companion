@@ -83,3 +83,23 @@ describe("M142: Home is never bare see through while its glass arrives", () => {
     expect(glass).toContain("opacity var(--dur-1) var(--ease-out) var(--seq-home-glass-at)");
   });
 });
+
+describe("M142: Home's glass sits exactly under what the page drew", () => {
+  const fx = readFileSync(new URL("../src-tauri/src/shell_traypop.rs", import.meta.url), "utf8");
+  const main = readFileSync(new URL("../src-tauri/src/main.rs", import.meta.url), "utf8");
+  const stage = readFileSync(new URL("./homeStage.tsx", import.meta.url), "utf8");
+  test("the page tells the shell its body's real rect once open; only Home's own page may, and only a sane rect", () => {
+    expect(stage).toContain('void invoke("home_body", { x: r.left, y: r.top, w: r.width, h: r.height })');
+    expect(stage).toContain('<div className="home-frame" ref={frame}');
+    expect(main).toContain('fn home_body(window: tauri::WebviewWindow, x: f64, y: f64, w: f64, h: f64) {\n    if window.label() != "card" { return; }');
+    expect(main).toContain("home_geom, home_body, home_folded,");
+  });
+  test("the glass uses that rect when there is one, and forgets it when Home goes", () => {
+    expect(fx).toContain("Some(r) => NSRect::new(NSPoint::new(r[0], win[3] - r[1] - r[3]), NSSize::new(r[2], r[3])),");
+    expect(fx).toMatch(/HOME_FX_PENDING\.store\(false, Ordering::SeqCst\);\n\s+\*HOME_BODY_PAGE\.lock\(\)\.unwrap_or_else\(\|e\| e\.into_inner\(\)\) = None;/);
+  });
+  test("the notch's glass is deeper than the menu bar's", () => {
+    const tint = Number(/const ISLAND_TINT: f64 = ([\d.]+);/.exec(fx)![1]), menu = Number(/const LIQUID_TINT: f64 = ([\d.]+);/.exec(fx)![1]);
+    expect(tint).toBeGreaterThan(menu);
+  });
+});
