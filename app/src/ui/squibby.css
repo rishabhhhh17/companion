@@ -32,7 +32,8 @@
 :root[data-brand="squibby"] .gl-top { position: relative !important; background: transparent; box-shadow: none; }   /* scrolls away with the page, so nothing runs into it */
 :root[data-brand="squibby"] .gl-top::before { display: none; }
 :root[data-brand="squibby"] .home .work > .askwrap { position: static !important; margin-top: var(--space-2) !important; --band: transparent; background: transparent !important; }
-:root[data-brand="squibby"] .home .work > .askwrap::before, :root[data-brand="squibby"] .home .work > .askwrap::after { display: none !important; }
+/* M145: not under the notch, where the ask box stays pinned with a fade into black behind it (glass.css). */
+:root[data-brand="squibby"] .home:not(.home-stage[data-told] .home) .work > .askwrap::before, :root[data-brand="squibby"] .home:not(.home-stage[data-told] .home) .work > .askwrap::after { display: none !important; }
 /* The ask box itself: a piece of glass of its own, light on its top edge, floating a little. */
 :root[data-brand="squibby"] .home .askwrap .ask {
   background: var(--sq-float); box-shadow: inset 0 0 0 var(--hair) var(--sq-float-edge), inset 0 var(--hair) 0 var(--sq-float-top), var(--sq-float-drop);

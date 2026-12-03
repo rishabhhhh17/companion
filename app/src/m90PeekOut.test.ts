@@ -223,7 +223,7 @@ describe("the settings, read safely", () => {
   test("the registry agrees: on by default, left by default, 2 minutes by default, in General's More options under Notch", () => {
     const reg = JSON.parse(read("../../protocol/settings.json")) as { settings: { key: string; default: unknown; options?: string[]; applies: string[] }[] };
     const def = (k: string) => reg.settings.find((s) => s.key === k);
-    expect(def("notch.peek")).toMatchObject({ default: true, applies: ["shell", "pages"] });
+    expect(def("notch.peek")).toMatchObject({ default: false, applies: ["shell", "pages"] });
     expect(def("notch.peekSide")).toMatchObject({ default: "left", options: [...PEEK_SIDES], applies: ["shell", "pages"] });
     expect(def("notch.peekHideAfter")).toMatchObject({ default: "2", options: [...PEEK_HIDE_AFTER], applies: ["pages"] });
     // General's main level holds at most ten (the spec, 3.4), so the three sit in More options' Notch group, right after

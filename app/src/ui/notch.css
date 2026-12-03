@@ -223,3 +223,15 @@
    pill, its own rule above), and the glass lies over it, part see through, giving it the glass's rim and bend. */
 .island-panel button.nb-pill[data-glass] > .fx-panel-glass { z-index: 0; opacity: .16; pointer-events: none; }
 .island-panel button.nb-pill > .nb-pill-words, .island-panel button.nb-pill > .nb-dot { position: relative; z-index: 2; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+
+/* M145 (the founder, 4 Dec 2026: "I don't want Flowflow always present when I hover; only when I want to take it"): a Flowflow
+   tucked in the notch stays out of sight on the hover panel, and shows beside the greeting only while the pointer is on the
+   greeting (where it is dragged out from) or while it is being dragged. It takes no room while hidden, so nothing shifts. */
+.island-panel .nb-hi[data-tucked] { position: relative; }
+.island-panel .nb-hi[data-tucked] .nb-face { position: absolute; right: calc(100% + var(--space-1)); top: 50%; translate: 0 -50%; opacity: 0; scale: .8; transition: opacity var(--dur-1) var(--ease-out), scale var(--dur-1) var(--ease-out); }
+.island-panel .nb-hi[data-tucked]:is(:hover, :focus-visible, [data-out]) .nb-face { opacity: 1; scale: 1; }
+@media (prefers-reduced-motion: reduce) { .island-panel .nb-hi[data-tucked] .nb-face { transition: none; } }
+
+/* M145 (the founder's real screen, 4 Dec 2026: "Squibby practice signup page works. Last fix proven…" cut off): the one line
+   under the greeting wraps to a second, balanced line instead of trailing off; the panel measures its own height (island.tsx). */
+.island-panel[data-layout] .nb-hint { white-space: normal; text-wrap: balance; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; line-clamp: 2; max-width: 32ch; justify-self: center; }

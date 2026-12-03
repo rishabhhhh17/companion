@@ -143,3 +143,8 @@
    (OPEN_W 99 percent there, homeShape.ts islandHideAtMs), so its wings are never uncovered, and draws again at once when
    Home has folded back into it. */
 .island[data-home] .island-shape { visibility: hidden; transition: visibility 0s linear var(--seq-island-hide-at); }
+
+/* M145 (the founder's real screen, 4 Dec 2026: macOS drew its menu bar backing across the whole bar while Home was open): the
+   body's soft shadow spread up into the menu bar row behind the status items, and macOS then backs the menu bar to keep them
+   readable. The shadow now falls only downward (its offset and pull-in are larger than its blur), so nothing of Home but the black band touches the menu bar row. */
+.home-stage .hs::after, [data-material="glass"] .home-stage .hs::after { box-shadow: var(--home-drop); }

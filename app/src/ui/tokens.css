@@ -43,6 +43,7 @@
   --mat-edge-strong: rgba(255, 255, 255, .45);  /* Increase contrast: 3 to 1 on the glass */
   --mat-focus: var(--flow-focus);               /* the focus ring (the water's light), 3 to 1 or more on the glass over any wallpaper */
   --mat-shadow: 0 30px 80px rgba(0, 0, 0, .45); /* the panel: the floating layer only */
+  --home-drop: 0 36px 48px -24px rgba(0, 0, 0, .55); /* M145: Home under the notch; falls only downward, never into the menu bar row */
   --mat-shadow-pop: 0 16px 40px rgba(0, 0, 0, .4);   /* the menu bar popover */
   --mat-blur: blur(40px) saturate(170%);        /* the panel (in the web view; the desktop blur is the shell's) */
   --mat-blur-pop: blur(28px) saturate(170%);    /* the popover */

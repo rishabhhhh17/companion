@@ -4,8 +4,8 @@
 // A stand-in shell for this check page only (never built). It answers Home's geometry as the shell does for the tall
 // layout at the standard size (island.rs HomeSize::STANDARD, 640 wide), opened, and the founder's look settings.
 const q = new URLSearchParams(location.search);
-const geom = { kind: "notch", pw: 760, ph: 700, cx: 380, rest: { w: 185, h: 32 }, band: { w: 245, h: 32 }, body: { w: Number(q.get("w") || 640), minH: 300, maxH: 640, top: 32 } };
-const values = { "look.layout": q.get("layout") || "tall", "look.material": q.get("material") || "squibby", "you.name": "" };
+const geom = { kind: "notch", pw: 760, ph: 700, cx: 380, rest: { w: 185, h: 32 }, band: { w: 245, h: 32 }, body: { w: Number(q.get("w") || 640), minH: 300, maxH: Number(q.get("max") || 640), top: 32 } };
+const values = { "look.layout": q.get("layout") || "tall", "look.material": q.get("material") || "squibby", "you.name": "", ...JSON.parse(q.get("v") || "{}") };
 const listeners = new Map();
 window.__TAURI__ = { core: { invoke: async (c) => c === "home_geom" ? { geom, shown: true } : c === "settings_get" ? { values, usual: {}, project: null, migrated: ["pageStorage.v1"], problems: [], changed: [] } : null },
   event: { listen: async (e, cb) => { const s = listeners.get(e) || new Set(); s.add(cb); listeners.set(e, s); return () => s.delete(cb); } } };

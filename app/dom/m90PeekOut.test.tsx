@@ -12,7 +12,9 @@ import { PROJECT, act, app, emit, renderPage, returning, runner, screen, settle 
 const PICTURES = { "character.live": false };
 const wants = (): unknown[] => app.invoked("peekout_want").map((c) => (c.args as { show: unknown }).show);
 const head = () => screen.queryByRole("button", { name: /Point at it as you would the notch/ });
-async function open(settings: Record<string, unknown> = PICTURES) {
+async function open(given: Record<string, unknown> = PICTURES) {
+  // M145: the peek is off unless the person turns it on; these tests are about how it behaves once on.
+  const settings = { "notch.peek": true, ...given };
   app.reset();
   app.answer("peekout_state", { on: false });
   // The settings are read before the page draws, as the page's own start does (startSettings, then render).

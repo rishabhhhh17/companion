@@ -180,7 +180,7 @@
     { "key": "packages.check", "section": "watch", "kind": "switch", "default": true, "scope": "app", "applies": ["runner"], "store": "settings", "live": true },
     { "key": "review.blastRadius", "section": "watch", "kind": "switch", "default": true, "scope": "app", "applies": ["runner"], "store": "settings", "live": true },
     { "key": "money.checks", "section": "watch", "kind": "switch", "default": true, "scope": "app", "applies": ["runner"], "store": "settings", "live": true },
-    { "key": "notch.peek", "section": "home", "kind": "switch", "default": true, "scope": "app", "applies": ["shell", "pages"], "store": "settings", "live": true },
+    { "key": "notch.peek", "section": "home", "kind": "switch", "default": false, "scope": "app", "applies": ["shell", "pages"], "store": "settings", "live": true },
     { "key": "notch.greet", "section": "home", "kind": "text", "default": "", "maxLength": 40, "scope": "app", "applies": ["pages"], "store": "settings", "live": true },
     { "key": "notch.hint", "section": "home", "kind": "text", "default": "", "maxLength": 80, "scope": "app", "applies": ["pages"], "store": "settings", "live": true },
     { "key": "notch.pill", "section": "home", "kind": "text", "default": "", "maxLength": 80, "scope": "app", "applies": ["pages"], "store": "settings", "live": true },

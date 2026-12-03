@@ -161,3 +161,14 @@ html.tray-page, body.tray-page { margin: 0; background: transparent; }
   mask-image: linear-gradient(180deg, var(--mask-solid) calc(100% - var(--space-6)), transparent);
   padding-bottom: var(--space-6);
 }
+
+/* M145 (the founder's real Home, 4 Dec 2026, look Squibby: the ask box sliced at the bottom): the Squibby look lets the ask box
+   flow with the page (squibby.css), which inside the notch's fixed height pushed it past the edge. Under the notch it stays
+   pinned to the bottom of Home, with what scrolls fading under it. */
+:root[data-brand="squibby"] .home-stage[data-told] .home .work > .askwrap { position: sticky !important; bottom: 0; z-index: 3; }
+:root[data-brand="squibby"] .home-stage[data-told] .home[data-more] .work > .askwrap::after {
+  content: ""; position: absolute; z-index: -1; inset: calc(var(--space-6) * -1) calc(var(--space-6) * -1) 0; border-top: 0;
+  background: var(--notch); pointer-events: none;
+  -webkit-mask-image: linear-gradient(180deg, transparent 0, var(--mask-solid) var(--space-6));
+  mask-image: linear-gradient(180deg, transparent 0, var(--mask-solid) var(--space-6));
+}
